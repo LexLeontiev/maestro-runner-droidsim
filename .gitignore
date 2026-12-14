@@ -69,3 +69,6 @@ SNAPSHOT_MODE_SPEC.md
 # Each carries a ~50MB binary plus drivers; they are build output, not source.
 npm/platforms/
 npm/**/node_modules/
+
+# e2e run output (reports, screenshots)
+/e2e/out/

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run the e2e flows against the sample app on droidsim or an emulator.
 # Usage: scripts/e2e.sh --target droidsim|emulator [--port N] [--device SERIAL]
-# Env: E2E_NO_TARGET_FLAG=1 omits --android-target; JAVA_HOME/ANDROID_HOME are
+# Env: E2E_NO_TARGET_FLAG=1 omits --android-target; E2E_DRIVER=<name> passes --driver;
+# reports and screenshots land in e2e/out/ (gitignored); JAVA_HOME/ANDROID_HOME are
 # defaulted for the Gradle build. Bash 3 compatible.
 set -euo pipefail
 
@@ -14,7 +15,7 @@ while [ $# -gt 0 ]; do
     --target) TARGET="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --device) DEVICE="$2"; shift 2 ;;
-    -h|--help) sed -n 2,6p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,7p "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -65,5 +66,11 @@ if [ "${E2E_NO_TARGET_FLAG:-0}" != 1 ]; then
   TARGET_ARGS="--android-target $TARGET"
 fi
 
+# Reports and screenshots go under the gitignored e2e/out/ (DRIVER_ARGS: e.g.
+# E2E_DRIVER=uiautomator2 to run the emulator with another driver).
+DRIVER_ARGS=""
+if [ -n "${E2E_DRIVER:-}" ]; then
+  DRIVER_ARGS="--driver $E2E_DRIVER"
+fi
 # shellcheck disable=SC2086
-"$ROOT/maestro-runner" --device "$DEVICE" $TARGET_ARGS test "$ROOT/e2e/flows/"
+"$ROOT/maestro-runner" --device "$DEVICE" $TARGET_ARGS $DRIVER_ARGS test --output "$ROOT/e2e/out/reports" "$ROOT/e2e/flows/"

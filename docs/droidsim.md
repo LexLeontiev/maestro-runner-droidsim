@@ -62,6 +62,9 @@ maestro-runner --driver droidsim --device 127.0.0.1:5584 test flows/   # same re
 | `droidsim` | Only droidsim devices. |
 | `emulator` | Any non-droidsim device: an emulator or a real phone. |
 
+`emulator` includes physical phones over USB: with a phone and an emulator both connected, auto-detection may pick
+the phone, so pass `--device emulator-NNNN` to pin the emulator.
+
 Env: `MAESTRO_ANDROID_TARGET`. The flag filters auto-detection and `--device` lists. If no matching device is
 connected, the run fails with a hint (for example, "connect one, or pass --start-droidsim").
 
@@ -108,18 +111,38 @@ not run: needs emulator (tag emulator-only)
 As of this version, these do not work on droidsim. Tag such flows `emulator-only`, or run them with
 `--android-target emulator`.
 
+Maestro commands and selectors that droidsim does not support (the step fails with a message naming the command):
+
+- `openNotifications`, and anything else that needs the status bar or system UI.
+- `setAirplaneMode` / `toggleAirplaneMode`, and other network toggles.
+- `startRecording` and `stopRecording`.
+- `addMedia`.
+- `openLink` and `openBrowser` for `http(s)` URLs, and other URLs no app in the run handles: they would open on the
+  host Mac. App deep links (`myapp://...`) that the app under test handles work.
+- XPath, CSS and `className` selectors.
+- Regex constructs that only Java supports (possessive quantifiers, lookbehind and the like). Plain regexes work.
+- `pressKey` with a long press (`input keyevent --longpress`).
+- Compound shell commands: droidsim adbd runs one command per `adb shell` call, with no `;`, `&`, `&&` or `sh -c`.
+
+Things that behave differently on droidsim:
+
+- No permission dialogs: permissions are pre-granted and `pm revoke` is ignored. Flows that tap through a permission
+  dialog belong on an emulator.
+- One app per instance: no other apps, Settings or browser. Deep links that need another app stay on an emulator.
+- No soft keyboard (input comes from the host): `hideKeyboard` is a no-op.
+- `killApp` is the same as `stopApp` (force-stop through the control socket).
+- The clipboard (`copyTextFrom`, `pasteText`, `setClipboard`) lives in the runner, not on the device, so the app cannot
+  read it with the system clipboard API.
+- The control-socket instance is read from the device's `ro.droidsim.instance` property, falling back to
+  `MAESTRO_DROIDSIM_INSTANCE`, then `droidsim-<port>`.
+- `scrollUntilVisible` is slower than the other commands: about 1 s per scroll that does not reveal the element.
+- Checked, focused and selected state work: `assertVisible` with `checked: true` or `focused: true` matches as on an
+  emulator.
+
+Other limits:
+
 - Google Play Services, including Google Maps and fused location. Plain `LocationManager` location works
   (set with `droidsim raw ctl location set LAT LON`).
-- Permission dialogs. Permissions are pre-granted; `pm revoke` is ignored.
-- Other apps and system UI: Settings, the browser, notifications, the status bar (`openNotifications`).
-- `openLink` to `http(s)` URLs and other URLs that no app in the run handles. They open on the host Mac.
-- Deep links that need another app.
-- Airplane mode and network toggles.
-- Screen recording (`startRecording`).
-- `addMedia` and `removeMedia`.
-- XPath selectors, and regex selectors that the droidsim interpreter cannot compile.
-- Checked and selected state assertions: the view dump has no reliable `checked` or `selected` values for every widget.
-- Long press keyevents (`input keyevent --longpress`).
 - Background and lifecycle tests, such as backgrounding the app and resuming it.
 - R8/minified builds. Run them on an emulator or device.
 - Performance numbers. droidsim timings are not comparable to an emulator or a phone.
@@ -152,6 +175,24 @@ scripts/e2e.sh --target emulator --device emulator-5554
 - `--target droidsim` starts a droidsim instance, runs the flows with `--android-target droidsim` and stops it.
 - `--target emulator` runs the flows with `--android-target emulator` against `--device`, or a running emulator.
 - `E2E_NO_TARGET_FLAG=1` omits `--android-target`, which tests the default `auto` selection.
+- `E2E_DRIVER=uiautomator2` passes `--driver` (for the emulator target).
+- Reports and the `takeScreenshot` output go to `e2e/out/` (gitignored).
+
+### Results
+
+The 12 flows, measured on an M-series Mac (wall time of `scripts/e2e.sh`, including the Go build and APK install;
+droidsim also includes starting and stopping the instance). Flow 11 is droidsim-only and flow 12 emulator-only, so each
+target runs 11 and skips one.
+
+| Target | Driver | Passed | Skipped | Wall time |
+|--------|--------|--------|---------|-----------|
+| droidsim (port 5594) | droidsim | 11 | 1 (12) | 48 s |
+| emulator (API 36, `pixel` AVD) | devicelab (default) | 11 | 1 (11) | 70 s |
+| emulator (API 36, `pixel` AVD) | uiautomator2 | 11 | 1 (11) | 90 s |
+| droidsim + emulator, `--parallel 2` | droidsim / devicelab | 12 | 0 | 37 s |
+
+In the mixed run flow 11 ran on droidsim, flow 12 on the emulator, and the rest were shared between them.
+`scrollUntilVisible` (flow 04, about 18 s) dominates the droidsim time.
 
 ## Unit tests
 

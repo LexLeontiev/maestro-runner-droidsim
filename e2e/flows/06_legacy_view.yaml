@@ -13,5 +13,8 @@ name: Classic View screen with resource-id selectors
 - tapOn:
     id: legacy_button
 - assertVisible: "Legacy: hello"
+# On a real device the soft keyboard is still up and `back` would only close it
+# (no-op on droidsim, which has no soft keyboard).
+- hideKeyboard
 - back
 - assertVisible: "Sample Home"
