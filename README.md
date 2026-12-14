@@ -1,6 +1,8 @@
 <div align="center">
 
-# maestro-runner
+# maestro-runner (droidsim fork)
+
+_Private fork of [devicelab-dev/maestro-runner](https://github.com/devicelab-dev/maestro-runner) that adds [droidsim](docs/droidsim.md) as an Android target next to emulators, devices, iOS and web._
 
 ---
 
