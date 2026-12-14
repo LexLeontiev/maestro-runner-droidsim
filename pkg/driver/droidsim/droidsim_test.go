@@ -82,9 +82,10 @@ func (f *fakeSim) serve(c net.Conn, ln net.Listener) {
 	case strings.HasPrefix(line, "am force-stop"):
 		f.gone = true
 	}
+	gone := f.gone
 	f.mu.Unlock()
 	_, _ = io.WriteString(c, fmt.Sprintf("OK %d\n%s", len(payload), payload))
-	if f.gone {
+	if gone {
 		_ = os.Remove(f.path)
 	}
 }

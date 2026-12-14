@@ -295,7 +295,7 @@ func TestStartKeepsExistingWebviewCommandLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer p.Stop()
+	defer func() { _ = p.Stop() }()
 	if b, _ := os.ReadFile(wv); string(b) != "custom\n" {
 		t.Errorf("webview-command-line overwritten: %q", b)
 	}
