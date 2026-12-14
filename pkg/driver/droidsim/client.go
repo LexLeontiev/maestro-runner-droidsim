@@ -1,0 +1,673 @@
+// Package droidsim drives an app on droidsim (apksim) through its control
+// socket. It implements the uiautomator2 driver's client interface over the
+// socket's view dump and input commands, so the uiautomator2 Driver (its
+// selectors, waits and flow commands) runs unchanged on droidsim, with no
+// on-device server.
+package droidsim
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/devicelab-dev/maestro-runner/pkg/core"
+	uia2driver "github.com/devicelab-dev/maestro-runner/pkg/driver/uiautomator2"
+	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
+	"github.com/devicelab-dev/maestro-runner/pkg/uiautomator2"
+)
+
+// Defaults for the dump cache and app launch.
+const (
+	// DefaultCacheTTL is how long one dump answers different queries. The
+	// driver tries several selectors per poll; they share one dump.
+	DefaultCacheTTL = 100 * time.Millisecond
+	// DefaultMinInterval spaces fresh dumps out: the driver's find loops
+	// poll without sleeping, which the uiautomator2 server's HTTP round trip
+	// used to throttle.
+	DefaultMinInterval = 50 * time.Millisecond
+	// DefaultLaunchTimeout bounds launchApp's wait for the app's window.
+	DefaultLaunchTimeout = 20 * time.Second
+)
+
+// Client implements uia2driver.UIA2Client over a droidsim control socket.
+type Client struct {
+	sock  *droidsim.Client
+	shell droidsim.Shell // the device's raw adb shell (not the Shell shim)
+
+	CacheTTL      time.Duration
+	MinInterval   time.Duration
+	LaunchTimeout time.Duration
+
+	mu        sync.Mutex
+	snap      *snapshot
+	lastFetch time.Time
+	selectors map[string]*uiSelector
+	elements  map[string]uiautomator2.ElementRect
+	nextID    int
+	clipboard string
+	launchers map[string]string
+}
+
+// snapshot is one view dump, converted and parsed.
+type snapshot struct {
+	at      time.Time
+	dump    *droidsim.ViewDump
+	xml     string
+	all     []*uia2driver.ParsedElement
+	visible []*uia2driver.ParsedElement // on screen with an area
+	asked   map[string]bool
+}
+
+var _ uia2driver.UIA2Client = (*Client)(nil)
+
+// NewClient returns a client for the instance behind sock. shell runs adb
+// shell commands on the device (am start, pm path).
+func NewClient(sock *droidsim.Client, shell droidsim.Shell) *Client {
+	return &Client{
+		sock:          sock,
+		shell:         shell,
+		CacheTTL:      DefaultCacheTTL,
+		MinInterval:   DefaultMinInterval,
+		LaunchTimeout: DefaultLaunchTimeout,
+		selectors:     map[string]*uiSelector{},
+		elements:      map[string]uiautomator2.ElementRect{},
+		launchers:     map[string]string{},
+	}
+}
+
+// Socket returns the control-socket client.
+func (c *Client) Socket() *droidsim.Client { return c.sock }
+
+func ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), droidsim.DefaultCmdTimeout)
+}
+
+// cmd runs one socket command and drops the cached dump, since commands
+// change what is on screen.
+func (c *Client) cmd(line string) error {
+	cx, cancel := ctx()
+	defer cancel()
+	_, err := c.sock.Cmd(cx, line)
+	c.Invalidate()
+	return err
+}
+
+// Invalidate drops the cached dump so the next query reads the screen again.
+func (c *Client) Invalidate() {
+	c.mu.Lock()
+	c.snap = nil
+	c.mu.Unlock()
+}
+
+// snapshotFor returns a dump to answer query key with. A dump answers each
+// different query once while it is fresh; asking the same query again means
+// the caller is polling, so a new dump is read, no sooner than MinInterval
+// after the last.
+func (c *Client) snapshotFor(key string) (*snapshot, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s := c.snap; s != nil && time.Since(s.at) < c.CacheTTL && !s.asked[key] {
+		s.asked[key] = true
+		return s, nil
+	}
+	if wait := c.MinInterval - time.Since(c.lastFetch); wait > 0 {
+		time.Sleep(wait)
+	}
+	c.lastFetch = time.Now()
+	s, err := c.fetch()
+	if err != nil {
+		c.snap = nil
+		return nil, err
+	}
+	s.asked[key] = true
+	c.snap = s
+	return s, nil
+}
+
+func (c *Client) fetch() (*snapshot, error) {
+	cx, cancel := ctx()
+	defer cancel()
+	d, err := c.sock.DumpViews(cx)
+	if err != nil {
+		return nil, err
+	}
+	x, err := droidsim.ToUIAutomatorXML(d)
+	if err != nil {
+		return nil, err
+	}
+	all, err := uia2driver.ParsePageSource(string(x))
+	if err != nil {
+		return nil, fmt.Errorf("droidsim: parse page source: %w", err)
+	}
+	s := &snapshot{at: time.Now(), dump: d, xml: string(x), all: all, asked: map[string]bool{}}
+	w, h := d.Display.Width, d.Display.Height
+	for _, e := range all {
+		b := e.Bounds
+		if b.Width <= 0 || b.Height <= 0 {
+			continue
+		}
+		if w > 0 && h > 0 && (b.X >= w || b.Y >= h || b.X+b.Width <= 0 || b.Y+b.Height <= 0) {
+			continue
+		}
+		s.visible = append(s.visible, e)
+	}
+	return s, nil
+}
+
+// ---------------------------------------------------------------------------
+// Element finding
+
+// FindElement finds the first visible element a query matches, as the
+// uiautomator2 server does. Supported: -android uiautomator (UiSelector
+// chains), id, accessibility id and text.
+func (c *Client) FindElement(strategy, selector string) (*uiautomator2.Element, error) {
+	sel, err := c.selectorFor(strategy, selector)
+	if err != nil {
+		return nil, err
+	}
+	s, err := c.snapshotFor(strategy + "\x00" + selector)
+	if err != nil {
+		return nil, err
+	}
+	e := sel.find(s.visible)
+	if e == nil {
+		return nil, fmt.Errorf("element not found: %s=%s", strategy, selector)
+	}
+	return c.newElement(e), nil
+}
+
+func (c *Client) selectorFor(strategy, selector string) (*uiSelector, error) {
+	key := strategy + "\x00" + selector
+	c.mu.Lock()
+	sel, ok := c.selectors[key]
+	c.mu.Unlock()
+	if ok {
+		return sel, nil
+	}
+	q := `new UiSelector()`
+	quoted := `"` + core.EscapeUiSelectorString(selector) + `"`
+	switch strategy {
+	case uiautomator2.StrategyUIAutomator:
+		q = selector
+	case uiautomator2.StrategyID:
+		q += `.resourceId(` + quoted + `)`
+	case uiautomator2.StrategyAccessibilityID:
+		q += `.description(` + quoted + `)`
+	case uiautomator2.StrategyText:
+		q += `.text(` + quoted + `)`
+	default:
+		return nil, errUnsupported(fmt.Sprintf("find by %q", strategy))
+	}
+	sel, err := parseUiSelector(q)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	if len(c.selectors) > 512 {
+		c.selectors = map[string]*uiSelector{}
+	}
+	c.selectors[key] = sel
+	c.mu.Unlock()
+	return sel, nil
+}
+
+// ActiveElement returns the focused element: the deepest focused node of the
+// topmost window that has one.
+func (c *Client) ActiveElement() (*uiautomator2.Element, error) {
+	c.Invalidate()
+	s, err := c.snapshotFor("active")
+	if err != nil {
+		return nil, err
+	}
+	var best *uia2driver.ParsedElement
+	for _, e := range s.all {
+		if !e.Focused {
+			continue
+		}
+		if best == nil {
+			best = e
+			continue
+		}
+		if isAncestor(best, e) {
+			best = e
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("no active element")
+	}
+	return c.newElement(best), nil
+}
+
+func isAncestor(a, e *uia2driver.ParsedElement) bool {
+	for p := e.Parent; p != nil; p = p.Parent {
+		if p == a {
+			return true
+		}
+	}
+	return false
+}
+
+func rectOf(b core.Bounds) uiautomator2.ElementRect {
+	return uiautomator2.ElementRect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
+}
+
+func center(r uiautomator2.ElementRect) (int, int) {
+	return r.X + r.Width/2, r.Y + r.Height/2
+}
+
+// newElement wraps a parsed element as a cached element whose actions go
+// through the socket.
+func (c *Client) newElement(e *uia2driver.ParsedElement) *uiautomator2.Element {
+	r := rectOf(e.Bounds)
+	class := e.ClassName
+	c.mu.Lock()
+	c.nextID++
+	id := "droidsim-" + strconv.Itoa(c.nextID)
+	if len(c.elements) > 4096 {
+		c.elements = map[string]uiautomator2.ElementRect{}
+	}
+	c.elements[id] = r
+	c.mu.Unlock()
+
+	el := uiautomator2.NewCachedElement(id, e.Text, r)
+	if e.Text == "" && e.HintText != "" {
+		el.SetShowingHint(false)
+	}
+	el.SetClickFunc(func() error {
+		x, y := center(r)
+		return c.Click(x, y)
+	})
+	el.SetSendKeysFunc(func(text string) error {
+		if err := c.focus(r); err != nil {
+			return err
+		}
+		return c.typeText(text)
+	})
+	el.SetClearFunc(func() error {
+		if err := c.focus(r); err != nil {
+			return err
+		}
+		return c.clearFocused()
+	})
+	el.SetTextFunc(func() (string, error) { return c.textAt(r, class) })
+	return el
+}
+
+// focus taps the element unless it already has focus, and waits briefly for
+// focus to arrive.
+func (c *Client) focus(r uiautomator2.ElementRect) error {
+	if c.focusedAt(r) {
+		return nil
+	}
+	x, y := center(r)
+	if err := c.Click(x, y); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if c.focusedAt(r) {
+			return nil
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	return nil // type anyway: the IME commits to whatever took focus
+}
+
+// focusedAt reports whether the focused node lies within r (a Compose text
+// field's focused node can be the field or its inner editor).
+func (c *Client) focusedAt(r uiautomator2.ElementRect) bool {
+	cx, cancel := ctx()
+	defer cancel()
+	d, err := c.sock.DumpViews(cx)
+	if err != nil {
+		return false
+	}
+	n := d.FocusedNode()
+	if n == nil {
+		return false
+	}
+	l, t, rr, b := n.Rect()
+	x, y := (l+rr)/2, (t+b)/2
+	return x >= r.X && x < r.X+r.Width && y >= r.Y && y < r.Y+r.Height
+}
+
+// clearFocused deletes the focused field's text through the IME.
+func (c *Client) clearFocused() error {
+	if err := c.cmd("input key CTRL+A"); err != nil {
+		return err
+	}
+	if err := c.cmd("input key DEL"); err != nil {
+		return err
+	}
+	// Some editors ignore select-all; delete around the cursor as well.
+	return c.cmd("input delete 100000 100000")
+}
+
+// textAt re-reads the text of the element at r.
+func (c *Client) textAt(r uiautomator2.ElementRect, class string) (string, error) {
+	c.Invalidate()
+	s, err := c.snapshotFor("text")
+	if err != nil {
+		return "", err
+	}
+	var fallback *uia2driver.ParsedElement
+	for _, e := range s.all {
+		if rectOf(e.Bounds) != r {
+			continue
+		}
+		if e.ClassName == class {
+			return e.Text, nil
+		}
+		if fallback == nil {
+			fallback = e
+		}
+	}
+	if fallback != nil {
+		return fallback.Text, nil
+	}
+	return "", fmt.Errorf("droidsim: element at %+v is gone", r)
+}
+
+func (c *Client) rectFor(id string) (uiautomator2.ElementRect, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r, ok := c.elements[id]
+	if !ok {
+		return r, fmt.Errorf("droidsim: unknown element %q", id)
+	}
+	return r, nil
+}
+
+// SetImplicitWait is a no-op: finds answer from one dump.
+func (c *Client) SetImplicitWait(time.Duration) error { return nil }
+
+// ---------------------------------------------------------------------------
+// Gestures
+
+// Click taps at x, y.
+func (c *Client) Click(x, y int) error {
+	return c.cmd(fmt.Sprintf("input tap %d %d", x, y))
+}
+
+// DoubleClick taps twice at x, y.
+func (c *Client) DoubleClick(x, y int) error {
+	if err := c.Click(x, y); err != nil {
+		return err
+	}
+	time.Sleep(40 * time.Millisecond)
+	return c.Click(x, y)
+}
+
+// DoubleClickElement double-taps the element's centre.
+func (c *Client) DoubleClickElement(id string) error {
+	r, err := c.rectFor(id)
+	if err != nil {
+		return err
+	}
+	x, y := center(r)
+	return c.DoubleClick(x, y)
+}
+
+// LongClick presses at x, y for durationMs (1 s when unset).
+func (c *Client) LongClick(x, y, durationMs int) error {
+	if durationMs <= 0 {
+		durationMs = 1000
+	}
+	if err := c.cmd(fmt.Sprintf("input down %d %d", x, y)); err != nil {
+		return err
+	}
+	time.Sleep(time.Duration(durationMs) * time.Millisecond)
+	return c.cmd(fmt.Sprintf("input up %d %d", x, y))
+}
+
+// LongClickElement long-presses the element's centre.
+func (c *Client) LongClickElement(id string, durationMs int) error {
+	r, err := c.rectFor(id)
+	if err != nil {
+		return err
+	}
+	x, y := center(r)
+	return c.LongClick(x, y, durationMs)
+}
+
+// fingerPath returns the start and end of a finger moving `dir` across
+// percent of the area, centred in it.
+func fingerPath(area uiautomator2.RectModel, dir string, percent float64) (x1, y1, x2, y2 int, err error) {
+	if percent <= 0 || percent > 1 {
+		percent = 0.5
+	}
+	cx, cy := area.Left+area.Width/2, area.Top+area.Height/2
+	dx, dy := int(float64(area.Width)*percent/2), int(float64(area.Height)*percent/2)
+	switch strings.ToLower(dir) {
+	case "up":
+		return cx, cy + dy, cx, cy - dy, nil
+	case "down":
+		return cx, cy - dy, cx, cy + dy, nil
+	case "left":
+		return cx + dx, cy, cx - dx, cy, nil
+	case "right":
+		return cx - dx, cy, cx + dx, cy, nil
+	}
+	return 0, 0, 0, 0, fmt.Errorf("droidsim: unknown direction %q", dir)
+}
+
+var opposite = map[string]string{"up": "down", "down": "up", "left": "right", "right": "left"}
+
+// ScrollInArea scrolls the content in `direction` (Appium scroll semantics:
+// "down" reveals what is below, so the finger moves up). speed is the
+// gesture's duration in ms as the driver passes it.
+func (c *Client) ScrollInArea(area uiautomator2.RectModel, direction string, percent float64, speed int) error {
+	x1, y1, x2, y2, err := fingerPath(area, opposite[strings.ToLower(direction)], percent)
+	if err != nil {
+		return err
+	}
+	ms := speed
+	if ms < 50 || ms > 5000 {
+		ms = 300
+	}
+	return c.cmd(fmt.Sprintf("input swipe %d %d %d %d %d", x1, y1, x2, y2, ms))
+}
+
+// SwipeInArea moves the finger in `direction` across the area at speed
+// pixels per second.
+func (c *Client) SwipeInArea(area uiautomator2.RectModel, direction string, percent float64, speed int) error {
+	x1, y1, x2, y2, err := fingerPath(area, direction, percent)
+	if err != nil {
+		return err
+	}
+	ms := 300
+	if speed > 0 {
+		dist := abs(x2-x1) + abs(y2-y1)
+		ms = dist * 1000 / speed
+		if ms < 100 {
+			ms = 100
+		}
+		if ms > 3000 {
+			ms = 3000
+		}
+	}
+	return c.cmd(fmt.Sprintf("input swipe %d %d %d %d %d", x1, y1, x2, y2, ms))
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// DragAndDrop presses at from, holds, moves to `to` over moveMs and lifts.
+func (c *Client) DragAndDrop(fromX, fromY, toX, toY, holdMs, moveMs int) error {
+	if err := c.cmd(fmt.Sprintf("input down %d %d", fromX, fromY)); err != nil {
+		return err
+	}
+	if holdMs > 0 {
+		time.Sleep(time.Duration(holdMs) * time.Millisecond)
+	}
+	const steps = 10
+	for i := 1; i <= steps; i++ {
+		x := fromX + (toX-fromX)*i/steps
+		y := fromY + (toY-fromY)*i/steps
+		if err := c.cmd(fmt.Sprintf("input move %d %d", x, y)); err != nil {
+			_ = c.cmd(fmt.Sprintf("input cancel %d %d", x, y))
+			return err
+		}
+		if moveMs > 0 {
+			time.Sleep(time.Duration(moveMs/steps) * time.Millisecond)
+		}
+	}
+	return c.cmd(fmt.Sprintf("input up %d %d", toX, toY))
+}
+
+// ---------------------------------------------------------------------------
+// Navigation and keys
+
+// Back presses BACK.
+func (c *Client) Back() error { return c.cmd("input key BACK") }
+
+// HideKeyboard is a no-op: droidsim shows no soft keyboard (text comes from
+// the host IME).
+func (c *Client) HideKeyboard() error { return nil }
+
+// PressKeyCode presses one Android key code.
+func (c *Client) PressKeyCode(keyCode int) error {
+	return c.cmd("input key " + strconv.Itoa(keyCode))
+}
+
+// typeText commits text to the focused editor through the host IME.
+func (c *Client) typeText(text string) error {
+	cx, cancel := ctx()
+	defer cancel()
+	err := c.sock.Text(cx, text)
+	c.Invalidate()
+	return err
+}
+
+// SendKeyActions types text into whatever has focus.
+func (c *Client) SendKeyActions(text string) error { return c.typeText(text) }
+
+// SendKeyActionsWithDelay types text one character at a time with a pause
+// after each but the last.
+func (c *Client) SendKeyActionsWithDelay(text string, perKeyDelayMs int) error {
+	if perKeyDelayMs <= 0 {
+		return c.typeText(text)
+	}
+	runes := []rune(text)
+	for i, r := range runes {
+		if err := c.typeText(string(r)); err != nil {
+			return err
+		}
+		if i < len(runes)-1 {
+			time.Sleep(time.Duration(perKeyDelayMs) * time.Millisecond)
+		}
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Device state
+
+// Screenshot returns a PNG of the display.
+func (c *Client) Screenshot() ([]byte, error) {
+	cx, cancel := ctx()
+	defer cancel()
+	return c.sock.Screenshot(cx)
+}
+
+// Source returns the UIAutomator-style page source of every window.
+func (c *Client) Source() (string, error) {
+	s, err := c.snapshotFor("source")
+	if err != nil {
+		return "", err
+	}
+	return s.xml, nil
+}
+
+// GetOrientation returns PORTRAIT or LANDSCAPE.
+func (c *Client) GetOrientation() (string, error) {
+	cx, cancel := ctx()
+	defer cancel()
+	d, err := c.sock.Display(cx)
+	if err != nil {
+		return "", err
+	}
+	if droidsim.RotationIndex(d.Rotation)%2 == 1 {
+		return "LANDSCAPE", nil
+	}
+	return "PORTRAIT", nil
+}
+
+// SetOrientation rotates the display to PORTRAIT (0) or LANDSCAPE (90).
+func (c *Client) SetOrientation(orientation string) error {
+	deg := 0
+	switch strings.ToUpper(orientation) {
+	case "PORTRAIT":
+	case "LANDSCAPE":
+		deg = 90
+	default:
+		return fmt.Errorf("droidsim: unknown orientation %q", orientation)
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	err := c.sock.Rotate(cx, deg)
+	c.Invalidate()
+	return err
+}
+
+// GetClipboard returns the text the flow last copied. droidsim has no
+// clipboard service the host can read, so it lives in the runner.
+func (c *Client) GetClipboard() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.clipboard, nil
+}
+
+// SetClipboard stores text for pasteText.
+func (c *Client) SetClipboard(text string) error {
+	c.mu.Lock()
+	c.clipboard = text
+	c.mu.Unlock()
+	return nil
+}
+
+// GetDeviceInfo reports the display size and density.
+func (c *Client) GetDeviceInfo() (*uiautomator2.DeviceInfo, error) {
+	cx, cancel := ctx()
+	defer cancel()
+	d, err := c.sock.Display(cx)
+	if err != nil {
+		return nil, err
+	}
+	info := &uiautomator2.DeviceInfo{
+		Manufacturer:    "droidsim",
+		Model:           "droidsim",
+		Brand:           "droidsim",
+		RealDisplaySize: fmt.Sprintf("%dx%d", d.Width, d.Height),
+		DisplayDensity:  d.DensityDpi,
+	}
+	if c.shell != nil {
+		if out, err := c.shell.Shell("getprop ro.build.version.sdk"); err == nil {
+			info.APIVersion = strings.TrimSpace(out)
+		}
+	}
+	return info, nil
+}
+
+// SetAppiumSettings is a no-op: there is no uiautomator2 server.
+func (c *Client) SetAppiumSettings(map[string]interface{}) error { return nil }
+
+// errUnsupported is the error for commands droidsim cannot run.
+func errUnsupported(what string) error {
+	return fmt.Errorf("%s is unsupported on droidsim (use an emulator: tag the flow emulator-only)", what)
+}
+
+// IsUnsupported reports whether err is a droidsim "unsupported" error.
+func IsUnsupported(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "unsupported on droidsim")
+}
+
+var errNoApp = errors.New("droidsim: the app did not start")
