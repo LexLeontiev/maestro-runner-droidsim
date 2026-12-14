@@ -88,6 +88,7 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 
 	// 2. Check if device is already in use
 	// Do this BEFORE starting servers which would kill the other instance's server
+	var releaseClaim func()
 	switch driverType {
 	case "uiautomator2":
 		socketPath := dev.DefaultSocketPath()
@@ -106,9 +107,18 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 				"Hint: Wait for it to finish or use a different device", dev.Serial(), socketPath)
 		}
 	case droidsimDriverName:
-		if err := claimDroidsimInstance(dev); err != nil {
+		release, err := claimDroidsimInstance(dev)
+		if err != nil {
 			return nil, nil, err
 		}
+		// Release the claim on any failure below; on success the driver
+		// cleanup releases it.
+		releaseClaim = release
+		defer func() {
+			if releaseClaim != nil {
+				releaseClaim()
+			}
+		}()
 	}
 
 	// 3. Install app if specified
@@ -170,6 +180,7 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 		}
 	}
 
+	releaseClaim = nil // the driver cleanup owns the claim now
 	return driver, cleanup, nil
 }
 

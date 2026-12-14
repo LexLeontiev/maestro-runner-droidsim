@@ -119,7 +119,7 @@ var GlobalFlags = []cli.Flag{
 	},
 	&cli.BoolFlag{
 		Name:    "start-droidsim",
-		Usage:   "Start droidsim instances (free even ports 5584-5598, one per --parallel device) when none is connected, and stop them after the run (unless --shutdown-after=false). Ports are reserved with a lock file per port, so concurrent runs never share one. MAESTRO_DROIDSIM_PORTS (e.g. 5588-5598) narrows the range; MAESTRO_DROIDSIM_START_TIMEOUT (default 60s, 300s before the first download) bounds the start",
+		Usage:   "Start droidsim instances (free even ports 5584-5598, one per --parallel device) when none is connected, and stop them after the run (unless --shutdown-after=false). Ports are reserved with a lock file per port, so concurrent runs never share one. MAESTRO_DROIDSIM_PORTS (e.g. 5588-5598) narrows the range; MAESTRO_DROIDSIM_START_TIMEOUT (default 60s) bounds the start. Needs the android CLI with the apksim pack already downloaded (run `android apksim` once)",
 		EnvVars: []string{"MAESTRO_START_DROIDSIM"},
 	},
 	&cli.StringSliceFlag{

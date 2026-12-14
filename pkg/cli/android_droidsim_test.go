@@ -1,8 +1,7 @@
 package cli
 
 import (
-	"os"
-	"strconv"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -31,6 +30,9 @@ func TestResolveDroidsimDriver(t *testing.T) {
 }
 
 func TestClaimDroidsimInstance(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("droidsim does not run on Windows; the instance lock is a no-op there")
+	}
 	t.Setenv("APKSIM_RUN_DIR", t.TempDir())
 	if err := claimInstance("127.0.0.1:5586", "inst"); err != nil {
 		t.Fatal(err)
@@ -38,23 +40,20 @@ func TestClaimDroidsimInstance(t *testing.T) {
 	if err := claimInstance("127.0.0.1:5586", "inst"); err != nil {
 		t.Errorf("re-claim by the same process: %v", err)
 	}
-	path := droidsimOwnerFile("inst")
-	// Another live process owns it: the parent of this test is alive.
-	if err := os.WriteFile(path, []byte(strconv.Itoa(os.Getppid())), 0o644); err != nil {
+	releaseDroidsimInstance("inst")
+
+	// Another holder of the flock (a separate open file description, as
+	// another process would have) blocks the claim until it lets go.
+	other, err := lockInstanceFile(droidsimOwnerFile("inst"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := claimInstance("127.0.0.1:5586", "inst"); err == nil || !strings.Contains(err.Error(), "already in use") {
-		t.Errorf("claim of a live owner's instance: %v", err)
+		t.Errorf("claim of a held instance: %v", err)
 	}
-	// A dead owner's file is taken over.
-	if err := os.WriteFile(path, []byte("999999"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	_ = other.Close() // as when the other runner exits or dies
 	if err := claimInstance("127.0.0.1:5586", "inst"); err != nil {
-		t.Errorf("stale claim not taken over: %v", err)
+		t.Errorf("claim after the holder went away: %v", err)
 	}
 	releaseDroidsimInstance("inst")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("release left %s", path)
-	}
 }

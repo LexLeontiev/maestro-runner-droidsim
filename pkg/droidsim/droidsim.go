@@ -61,12 +61,6 @@ func CheckDroidsim(sh Shell) (bool, error) {
 	return strings.TrimSpace(out) == "1", nil
 }
 
-// InstanceForSerial returns the droidsim instance name for an adb serial,
-// without asking the device (see InstanceFor).
-func InstanceForSerial(serial string) string {
-	return instanceForSerial(serial)
-}
-
 // Display is the parsed `display` reply.
 type Display struct {
 	Width      int `json:"width"`

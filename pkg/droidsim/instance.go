@@ -10,8 +10,8 @@ import (
 // --parallel) each device still drives its own instance.
 const EnvInstance = "MAESTRO_DROIDSIM_INSTANCE"
 
-// instanceForSerial: MAESTRO_DROIDSIM_INSTANCE, else the wrapper convention
-// droidsim-<port>. It cannot ask the device; prefer InstanceFor.
+// instanceForSerial is steps 2 and 3 of InstanceFor, for when the device
+// does not report its instance.
 func instanceForSerial(serial string) string {
 	if v := strings.TrimSpace(os.Getenv(EnvInstance)); v != "" {
 		return v

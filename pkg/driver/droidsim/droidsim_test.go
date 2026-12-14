@@ -403,3 +403,28 @@ func TestClipAndTextAtResizedField(t *testing.T) {
 		t.Error("textAt of nothing should fail")
 	}
 }
+
+func TestPartlyOffScreenElementKeepsRealBounds(t *testing.T) {
+	c, f, _ := newTestClient(t)
+	c.dispW, c.dispH = 1080, 2400
+	// A row whose lower half is below the display.
+	e := c.newElement(&uia2driver.ParsedElement{
+		Text:      "Item 30",
+		ClassName: "android.widget.TextView",
+		Bounds:    core.Bounds{X: 0, Y: 2300, Width: 1080, Height: 200},
+	})
+	r, err := e.Rect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Y != 2300 || r.Height != 200 {
+		t.Errorf("reported rect = %+v, want the real 0,2300 1080x200", r)
+	}
+	if err := e.Click(); err != nil {
+		t.Fatal(err)
+	}
+	sent := f.sent()
+	if last := sent[len(sent)-1]; last != "input tap 540 2350" {
+		t.Errorf("click sent %q, want the centre of the on-screen part", last)
+	}
+}

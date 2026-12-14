@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
@@ -62,71 +59,69 @@ func droidsimSocket(dev *device.AndroidDevice) *droidsim.Client {
 	return droidsim.NewClient(droidsim.InstanceFor(dev, dev.Serial()))
 }
 
-// droidsimOwnerFile is the PID file that marks a droidsim instance as driven
-// by a maestro-runner process.
+// droidsimOwnerFile is the lock file that marks a droidsim instance as
+// driven by a maestro-runner process.
 func droidsimOwnerFile(instance string) string {
-	return filepath.Join(droidsim.RunDir(), instance+".maestro-runner.pid")
+	return filepath.Join(droidsim.RunDir(), instance+".maestro-runner.lock")
 }
+
+// errInstanceLocked means another process holds the instance lock.
+var errInstanceLocked = errors.New("droidsim instance locked by another process")
+
+// droidsimClaims holds the open, flocked lock file per claimed instance for
+// the life of the run.
+var (
+	droidsimClaimsMu sync.Mutex
+	droidsimClaims   = map[string]*os.File{}
+)
 
 // claimDroidsimInstance marks dev's instance as ours, failing when another
 // live maestro-runner drives it: two runners on one instance would
-// interleave taps and dumps. A file left by a dead process is taken over.
-func claimDroidsimInstance(dev *device.AndroidDevice) error {
-	return claimInstance(dev.Serial(), droidsim.InstanceFor(dev, dev.Serial()))
+// interleave taps and dumps. The claim is an flock, so a dead runner's claim
+// vanishes with it.
+// The returned func releases the claim.
+func claimDroidsimInstance(dev *device.AndroidDevice) (func(), error) {
+	instance := droidsim.InstanceFor(dev, dev.Serial())
+	if err := claimInstance(dev.Serial(), instance); err != nil {
+		return nil, err
+	}
+	return func() { releaseDroidsimInstance(instance) }, nil
 }
 
 func claimInstance(serial, instance string) error {
+	droidsimClaimsMu.Lock()
+	defer droidsimClaimsMu.Unlock()
+	if _, ok := droidsimClaims[instance]; ok {
+		return nil
+	}
 	path := droidsimOwnerFile(instance)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("droidsim: %w", err)
 	}
-	me := os.Getpid()
-	for attempt := 0; attempt < 2; attempt++ {
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err == nil {
-			_, werr := f.WriteString(strconv.Itoa(me))
-			cerr := f.Close()
-			return errors.Join(werr, cerr)
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("droidsim: %w", err)
-		}
-		if pid := ownerPID(path); pid != 0 && pid != me && pidAlive(pid) {
-			return fmt.Errorf("device %s (droidsim instance %s) is already in use\n"+
-				"Another maestro-runner instance (pid %d) is using it.\n"+
-				"Lock: %s\n"+
-				"Hint: Wait for it to finish or use a different droidsim port", serial, instance, pid, path)
-		} else if pid == me {
-			return nil
-		}
-		_ = os.Remove(path) // stale: its owner is gone
+	f, err := lockInstanceFile(path)
+	if errors.Is(err, errInstanceLocked) {
+		return fmt.Errorf("device %s (droidsim instance %s) is already in use\n"+
+			"Another maestro-runner instance is using it.\n"+
+			"Lock: %s\n"+
+			"Hint: Wait for it to finish or use a different droidsim port", serial, instance, path)
 	}
-	return fmt.Errorf("droidsim: could not claim instance %s (%s)", instance, path)
+	if err != nil {
+		return err
+	}
+	droidsimClaims[instance] = f
+	return nil
 }
 
-// releaseDroidsimInstance removes the claim if it is ours.
+// releaseDroidsimInstance drops our claim on instance, if any.
 func releaseDroidsimInstance(instance string) {
-	path := droidsimOwnerFile(instance)
-	if ownerPID(path) == os.Getpid() {
-		_ = os.Remove(path)
+	droidsimClaimsMu.Lock()
+	defer droidsimClaimsMu.Unlock()
+	if f, ok := droidsimClaims[instance]; ok {
+		delete(droidsimClaims, instance)
+		if f != nil {
+			_ = f.Close()
+		}
 	}
-}
-
-func ownerPID(path string) int {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0
-	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
-	return pid
-}
-
-func pidAlive(pid int) bool {
-	proc, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	return proc.Signal(syscall.Signal(0)) == nil
 }
 
 // stopDroidsimApp stops the app running on dev, if any, before an install:

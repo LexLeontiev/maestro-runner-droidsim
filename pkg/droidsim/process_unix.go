@@ -100,7 +100,7 @@ func defaultDeps() procDeps {
 
 // Start launches droidsim in adbd mode on port and waits until adb sees it
 // (getprop ro.droidsim == 1, served by our own process tree). instance
-// defaults to droidsim-<port>, the name InstanceForSerial derives from the
+// defaults to droidsim-<port>, the name InstanceFor falls back to for the
 // serial. On failure nothing is left running.
 func Start(ctx context.Context, port int, instance string) (*Process, error) {
 	return StartNotify(ctx, port, instance, nil)

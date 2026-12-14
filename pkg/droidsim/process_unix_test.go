@@ -192,8 +192,8 @@ func TestStartWaitsForGetpropAndStopKillsTree(t *testing.T) {
 	if p.Instance != "droidsim-5588" || p.Serial != "127.0.0.1:5588" || p.Port != 5588 {
 		t.Errorf("process = %+v", p)
 	}
-	if p.Instance != InstanceForSerial(p.Serial) {
-		t.Errorf("instance %q does not match InstanceForSerial %q", p.Instance, InstanceForSerial(p.Serial))
+	if got := InstanceFor(nil, p.Serial); p.Instance != got {
+		t.Errorf("instance %q does not match InstanceFor %q", p.Instance, got)
 	}
 	want := "android --no-metrics apksim -- adbd --port 5588 --headless --instance droidsim-5588"
 	if got := strings.Join(f.spawned, " "); got != want {

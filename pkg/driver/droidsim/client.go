@@ -297,8 +297,11 @@ func center(r uiautomator2.ElementRect) (int, int) {
 func (c *Client) newElement(e *uia2driver.ParsedElement) *uiautomator2.Element {
 	class := e.ClassName
 	c.mu.Lock()
-	// Taps go to the centre of the on-screen part.
-	r := clip(rectOf(e.Bounds), c.dispW, c.dispH)
+	// The element reports its real bounds, so visibility checks see a
+	// partly off-screen element as such; taps and focus go to the centre of
+	// its on-screen part.
+	full := rectOf(e.Bounds)
+	r := clip(full, c.dispW, c.dispH)
 	c.nextID++
 	id := "droidsim-" + strconv.Itoa(c.nextID)
 	if len(c.elements) > 4096 {
@@ -307,7 +310,7 @@ func (c *Client) newElement(e *uia2driver.ParsedElement) *uiautomator2.Element {
 	c.elements[id] = r
 	c.mu.Unlock()
 
-	el := uiautomator2.NewCachedElement(id, e.Text, r)
+	el := uiautomator2.NewCachedElement(id, e.Text, full)
 	if e.Text == "" && e.HintText != "" {
 		el.SetShowingHint(false)
 	}
