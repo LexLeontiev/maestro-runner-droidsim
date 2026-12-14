@@ -129,6 +129,10 @@ func printDetailedFlowResults(outputDir string, reportIndex *report.Index) error
 			fmt.Printf("%s✗ %s%s %s%s%s%s\n",
 				color(colorRed), color(colorReset), flowEntry.Name,
 				color(colorGray), formatDuration(duration), attempts, color(colorReset))
+		} else if flowEntry.Status == report.StatusSkipped && flowEntry.Error != nil && *flowEntry.Error != "" {
+			fmt.Printf("%s– %s%s %s(skipped: %s)%s\n",
+				color(colorCyan), color(colorReset), flowEntry.Name,
+				color(colorGray), strings.TrimPrefix(*flowEntry.Error, "not run: "), color(colorReset))
 		}
 	}
 

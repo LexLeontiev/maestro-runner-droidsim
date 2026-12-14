@@ -409,6 +409,10 @@ func autoDetectAndroidDevices(count int) ([]string, error) {
 			continue
 		}
 		serial := parts[0]
+		// --android-target: only devices of the requested kind (target.go)
+		if androidTargetFilter != nil && !androidTargetFilter(serial) {
+			continue
+		}
 		// Skip devices whose socket is already in use
 		socketPath := fmt.Sprintf("/tmp/uia2-%s.sock", serial)
 		if isSocketInUse(socketPath) {

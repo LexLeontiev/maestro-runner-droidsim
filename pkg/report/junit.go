@@ -222,7 +222,13 @@ func buildTestCase(entry *FlowEntry, detail *FlowDetail, index *Index) string {
 			xmlEscape(body),
 		))
 	case StatusSkipped:
-		b.WriteString("      <skipped/>\n")
+		// The reason, when there is one (e.g. "not run: needs emulator (tag
+		// emulator-only)"), goes in the message attribute as JUnit defines it.
+		if entry.Error != nil && *entry.Error != "" {
+			b.WriteString(fmt.Sprintf("      <skipped message=\"%s\"/>\n", xmlEscape(*entry.Error)))
+		} else {
+			b.WriteString("      <skipped/>\n")
+		}
 	}
 	b.WriteString(junitEarlierAttempts(entry))
 

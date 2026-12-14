@@ -47,7 +47,7 @@ Examples:
 // public contract — scripts and CI read this shape.
 type DeviceEntry struct {
 	Platform  string `json:"platform"` // android | ios
-	Kind      string `json:"kind"`     // device | emulator | simulator
+	Kind      string `json:"kind"`     // device | emulator | droidsim | simulator
 	ID        string `json:"id"`       // adb serial or iOS UDID — what --device takes
 	Name      string `json:"name,omitempty"`
 	OSVersion string `json:"osVersion,omitempty"`
@@ -101,9 +101,15 @@ func androidEntries() []DeviceEntry {
 	}
 	entries := make([]DeviceEntry, 0, len(found))
 	for _, d := range found {
+		kind := d.Type
+		// One getprop per ready device (~10 ms): droidsim looks like a
+		// network-attached phone by serial alone.
+		if d.State == "device" && isDroidsimSerialFn(d.Serial) {
+			kind = "droidsim"
+		}
 		entries = append(entries, DeviceEntry{
 			Platform: "android",
-			Kind:     d.Type,
+			Kind:     kind,
 			ID:       d.Serial,
 			State:    d.State,
 			Ready:    d.State == "device",

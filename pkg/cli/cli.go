@@ -112,6 +112,22 @@ var GlobalFlags = []cli.Flag{
 		EnvVars: []string{"MAESTRO_START_EMULATOR"},
 	},
 	&cli.StringFlag{
+		Name:    "android-target",
+		Value:   "auto",
+		Usage:   "Android device kind to run on: auto (any), droidsim (apksim on this Mac) or emulator (any non-droidsim device: emulator or phone). Filters auto-detection and --device lists",
+		EnvVars: []string{"MAESTRO_ANDROID_TARGET"},
+	},
+	&cli.BoolFlag{
+		Name:    "start-droidsim",
+		Usage:   "Start droidsim instances (free even ports 5584-5598, one per --parallel device) when none is connected, and stop them after the run (unless --shutdown-after=false)",
+		EnvVars: []string{"MAESTRO_START_DROIDSIM"},
+	},
+	&cli.StringSliceFlag{
+		Name:    "emulator-tags",
+		Usage:   "Flow tags that mean emulator-only, besides emulator-only itself: such flows never run on droidsim and are reported skipped when no emulator is in the run (comma-separated)",
+		EnvVars: []string{"MAESTRO_EMULATOR_TAGS"},
+	},
+	&cli.StringFlag{
 		Name:    "start-simulator",
 		Usage:   "Start iOS simulator by name or UDID (e.g., 'iPhone 15 Pro')",
 		EnvVars: []string{"MAESTRO_START_SIMULATOR"},

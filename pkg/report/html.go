@@ -1731,6 +1731,10 @@ const htmlTemplate = `<!DOCTYPE html>
                     '</span></div>';
             }
 
+            if (indexEntry.status === 'skipped' && indexEntry.error) {
+                infoHtml += '<div class="info-item"><span class="info-label">Skipped</span><span class="info-value">' + escapeHtml(indexEntry.error) + '</span></div>';
+            }
+
             infoHtml += '<div class="info-item"><span class="info-label">Source</span><span class="info-value">' + flow.sourceFile + '</span></div>';
             document.getElementById('detail-info').innerHTML = infoHtml;
 

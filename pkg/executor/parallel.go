@@ -18,6 +18,10 @@ type DeviceWorker struct {
 	SessionID string // Appium session ID (empty for non-Appium drivers)
 	Driver    core.Driver
 	Cleanup   func()
+	// DeviceKind is DeviceKindDroidsim or DeviceKindEmulator for Android
+	// devices; empty accepts every flow. Flows tagged for the other kind are
+	// never scheduled on this worker.
+	DeviceKind string
 
 	// OnFlowStart fires once per flow when this worker picks it up. Used by the
 	// CLI to invoke worker-scoped cloud-provider hooks (e.g. Sauce Labs
@@ -147,13 +151,35 @@ func (pr *ParallelRunner) Run(ctx context.Context, flows []flow.Flow) (*RunResul
 	gate := newSequenceGate()
 	firstRound := true
 
+	// Flows no worker may run (emulator-only on an all-droidsim pool, and
+	// the reverse) are skipped up front with the reason, never dropped.
+	kinds := make([]string, len(pr.workers))
+	for i, w := range pr.workers {
+		kinds[i] = w.DeviceKind
+	}
+	ineligible := make(map[int]bool)
+	for i := range flows {
+		if ok, why := eligibleAnywhere(&flows[i], kinds, pr.config.EmulatorTags); !ok {
+			ineligible[i] = true
+			results[i] = skipIneligible(&flows[i], &flowDetails[i], indexWriter, why)
+			pr.outputMutex.Lock()
+			fmt.Printf("[%d/%d] %s (%s) - – Skipped: %s\n", i+1, totalFlows, flowDetails[i].Name, flows[i].SourcePath, why)
+			pr.outputMutex.Unlock()
+		}
+	}
+
 	// runRound runs the given flows across the workers and waits for them.
 	runRound := func(order []int) {
-		workQueue := make(chan workItem, len(order))
+		items := make([]workItem, 0, len(order))
 		for _, i := range order {
-			workQueue <- workItem{flow: flows[i], index: i}
+			if ineligible[i] {
+				continue
+			}
+			items = append(items, workItem{flow: flows[i], index: i})
 		}
-		close(workQueue)
+		// Each worker takes the next queued flow it may run, so a mixed
+		// droidsim + emulator pool still balances itself.
+		workQueue := newEligibleQueue(items, pr.config.EmulatorTags)
 		var wg sync.WaitGroup
 
 		// Start workers
@@ -238,7 +264,11 @@ func (pr *ParallelRunner) Run(ctx context.Context, flows []flow.Flow) (*RunResul
 				}
 
 				// Process flows from queue
-				for item := range workQueue {
+				for {
+					item, ok := workQueue.next(w.DeviceKind)
+					if !ok {
+						break
+					}
 					if firstRound {
 						if skipped, ok := gate.skip(&item.flow, &flowDetails[item.index], indexWriter); ok {
 							resultsMu.Lock()

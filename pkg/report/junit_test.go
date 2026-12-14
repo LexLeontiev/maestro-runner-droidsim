@@ -392,6 +392,39 @@ func TestGenerateJUnitWithSkippedFlows(t *testing.T) {
 	}
 }
 
+// A flow skipped for a reason (here: run targeting) carries it in
+// <skipped message=…>.
+func TestGenerateJUnitSkippedWithReason(t *testing.T) {
+	tmpDir := t.TempDir()
+	now := time.Now()
+	reason := "not run: needs emulator (tag emulator-only)"
+	index := &Index{
+		Version: "1.0.0", Status: StatusPassed, StartTime: now, LastUpdated: now,
+		Device:  Device{ID: "127.0.0.1:5584", Name: "droidsim", Platform: "android"},
+		Summary: Summary{Total: 1, Skipped: 1},
+		Flows: []FlowEntry{{
+			ID: "flow-000", Name: "Maps", SourceFile: "flows/maps.yaml", DataFile: "flows/flow-000.json",
+			Status: StatusSkipped, Error: &reason,
+		}},
+	}
+	if err := os.MkdirAll(filepath.Join(tmpDir, "flows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWriteJSON(filepath.Join(tmpDir, "report.json"), index); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWriteJSON(filepath.Join(tmpDir, "flows", "flow-000.json"), FlowDetail{ID: "flow-000", Name: "Maps", StartTime: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateJUnit(tmpDir); err != nil {
+		t.Fatal(err)
+	}
+	content, _ := os.ReadFile(filepath.Join(tmpDir, "junit-report.xml"))
+	if want := `<skipped message="not run: needs emulator (tag emulator-only)"/>`; !strings.Contains(string(content), want) {
+		t.Errorf("junit lacks %s:\n%s", want, content)
+	}
+}
+
 func TestGenerateJUnitMixedResults(t *testing.T) {
 	tmpDir := t.TempDir()
 

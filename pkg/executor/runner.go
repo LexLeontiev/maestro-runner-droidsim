@@ -86,6 +86,18 @@ type RunnerConfig struct {
 	// Device information (set by executor)
 	DeviceInfo *report.Device
 
+	// DeviceKind is DeviceKindDroidsim or DeviceKindEmulator when the run's
+	// Android device was classified; empty runs every flow. Flows tagged for
+	// the other kind (emulator-only, droidsim-only, EmulatorTags) are
+	// reported skipped with the reason.
+	DeviceKind string
+	// EmulatorTags are extra flow tags that mean emulator-only
+	// (--emulator-tags).
+	EmulatorTags []string
+	// OnFlowSkipped, when set, is told about a flow skipped because the
+	// device may not run it.
+	OnFlowSkipped func(name, file, reason string)
+
 	// Live progress callbacks
 	OnFlowStart       func(flowIdx, totalFlows int, name, file string)
 	OnStepComplete    func(idx int, desc string, passed bool, durationMs int64, err string)
@@ -238,6 +250,13 @@ func (r *Runner) executeFlows(ctx context.Context, flows []flow.Flow, flowDetail
 				}
 				continue
 			}
+			if ok, why := FlowEligible(&flows[i], r.config.DeviceKind, r.config.EmulatorTags); !ok {
+				results[i] = skipIneligible(&flows[i], &flowDetails[i], indexWriter, why)
+				if r.config.OnFlowSkipped != nil {
+					r.config.OnFlowSkipped(flowDetails[i].Name, flows[i].SourcePath, why)
+				}
+				continue
+			}
 			if skipped, ok := gate.skip(&flows[i], &flowDetails[i], indexWriter); ok {
 				results[i] = skipped
 				continue
@@ -264,6 +283,10 @@ func (r *Runner) executeFlows(ctx context.Context, flows []flow.Flow, flowDetail
 					Status: report.StatusSkipped,
 					Error:  "run stopped",
 				}
+				continue
+			}
+			if ok, why := FlowEligible(&flows[i], r.config.DeviceKind, r.config.EmulatorTags); !ok {
+				results[i] = skipIneligible(&flows[i], &flowDetails[i], indexWriter, why)
 				continue
 			}
 

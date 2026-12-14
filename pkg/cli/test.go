@@ -637,6 +637,11 @@ type RunConfig struct {
 	ShutdownAfter     bool   // Shutdown emulators/simulators started by maestro-runner after tests
 	BootTimeout       int    // Device boot timeout in seconds
 
+	// Android run targeting (target.go)
+	AndroidTarget string   // auto | droidsim | emulator (--android-target)
+	StartDroidsim bool     // Start droidsim instances when none is connected (--start-droidsim)
+	EmulatorTags  []string // Extra flow tags meaning emulator-only (--emulator-tags)
+
 	// Driver start
 	DriverStartTimeout int // Override driver start timeout in seconds (0 = use driver default — 30s Android, 90s iOS WDA)
 
@@ -790,6 +795,11 @@ func runTest(c *cli.Context) error {
 		parallel = getInt("shard-split")
 	}
 
+	androidTarget, err := parseAndroidTarget(getString("android-target"))
+	if err != nil {
+		return err
+	}
+
 	// The base directory (before any timestamp subfolder) is where
 	// --retry-failed looks for the previous run's report.
 	reportBaseDir := base
@@ -904,6 +914,9 @@ func runTest(c *cli.Context) error {
 		AutoStartEmulator:  getBool("auto-start-emulator"),
 		ShutdownAfter:      getBool("shutdown-after"),
 		BootTimeout:        getInt("boot-timeout"),
+		AndroidTarget:      androidTarget,
+		StartDroidsim:      getBool("start-droidsim"),
+		EmulatorTags:       parseTagList(getStringSlice("emulator-tags")),
 		DriverStartTimeout: getInt("driver-start-timeout"),
 		NoAppInstall:       getBool("no-app-install"),
 		NoDriverInstall:    getBool("no-driver-install"),
@@ -1139,6 +1152,7 @@ func executeTest(cfg *RunConfig) error {
 		}
 
 		if cfg.ShutdownAfter {
+			stopStartedDroidsims()
 			if err := emulatorMgr.ShutdownAll(); err != nil {
 				logger.Error("Failed to shutdown emulators on signal: %v", err)
 			}
@@ -1245,6 +1259,15 @@ func executeTest(cfg *RunConfig) error {
 	// 3.5. Handle device startup (emulator or simulator, if requested)
 	if err := handleDeviceStartup(cfg, emulatorMgr, simulatorMgr); err != nil {
 		logger.Error("Device startup failed: %v", err)
+		return err
+	}
+
+	// 3.6. Apply --android-target / --start-droidsim (target.go)
+	if cfg.ShutdownAfter {
+		defer stopStartedDroidsims()
+	}
+	if err := resolveAndroidTarget(cfg); err != nil {
+		logger.Error("Android target selection failed: %v", err)
 		return err
 	}
 
@@ -1840,6 +1863,9 @@ func executeSingleDevice(cfg *RunConfig, flows []flow.Flow) (*executor.RunResult
 		StepDelay:          cfg.StepDelay,
 		TypingFrequency:    cfg.TypingFrequency,
 		DeviceInfo:         &deviceInfo,
+		DeviceKind:         runDeviceKind(cfg, driver),
+		EmulatorTags:       cfg.EmulatorTags,
+		OnFlowSkipped:      printFlowSkipped,
 		OnFlowStart:        onFlowStartWithCloud(cfg),
 		OnStepComplete:     onStepComplete,
 		OnNestedStep:       onNestedStep,
@@ -1896,6 +1922,9 @@ func ExecuteFlowWithDriver(driver core.Driver, cfg *RunConfig, f flow.Flow) (*ex
 		StepDelay:          cfg.StepDelay,
 		TypingFrequency:    cfg.TypingFrequency,
 		DeviceInfo:         &deviceInfo,
+		DeviceKind:         runDeviceKind(cfg, driver),
+		EmulatorTags:       cfg.EmulatorTags,
+		OnFlowSkipped:      printFlowSkipped,
 		OnFlowStart:        onFlowStartWithCloud(cfg),
 		OnStepComplete:     onStepComplete,
 		OnNestedStep:       onNestedStep,
@@ -2955,11 +2984,16 @@ func createDeviceWorkers(cfg *RunConfig, deviceIDs []string, platform string) ([
 			return nil, fmt.Errorf("failed to create driver for device %s: %w", deviceID, err)
 		}
 
+		kind := ""
+		if platform != "ios" {
+			kind = androidDeviceKind(deviceID)
+		}
 		workers = append(workers, executor.DeviceWorker{
-			ID:       i,
-			DeviceID: deviceID,
-			Driver:   driver,
-			Cleanup:  cleanup,
+			ID:         i,
+			DeviceID:   deviceID,
+			Driver:     driver,
+			Cleanup:    cleanup,
+			DeviceKind: kind,
 		})
 		cleanups = append(cleanups, cleanup)
 	}
@@ -3175,6 +3209,7 @@ func createParallelRunner(cfg *RunConfig, workers []executor.DeviceWorker, platf
 		Insecure:           cfg.Insecure,
 		StepDelay:          cfg.StepDelay,
 		TypingFrequency:    cfg.TypingFrequency,
+		EmulatorTags:       cfg.EmulatorTags,
 		// Callbacks will be set per-worker in parallel.go with device info
 	}
 
