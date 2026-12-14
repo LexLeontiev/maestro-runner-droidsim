@@ -8,11 +8,13 @@ tags: [smoke]
     id: nav_form
 - tapOn: "Name"
 - inputText: "Maestro"
+- assertVisible: "Maestro"
+# eraseText works on the focused field, so erase before moving to Password.
+# "Maestro" minus 2 characters is "Maest".
+- eraseText: 2
+- assertVisible: "Maest"
 - tapOn: "Password"
 - inputText: "secret123"
-- assertVisible: "Maestro"
-- eraseText: 3
-- assertVisible: "Maest"
 - tapOn:
     id: agree_checkbox
 - tapOn:
