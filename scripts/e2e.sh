@@ -46,11 +46,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Without the optional `droidsim` wrapper on PATH, maestro-runner itself starts
+# and stops the instance (--start-droidsim) and installs the APK (--app-file).
+SELF_START=0
 if [ "$TARGET" = droidsim ]; then
   if [ -z "$DEVICE" ]; then
-    DEVICE="127.0.0.1:$PORT"
-    droidsim start --port "$PORT"
-    STARTED=1
+    if command -v droidsim >/dev/null 2>&1; then
+      DEVICE="127.0.0.1:$PORT"
+      droidsim start --port "$PORT"
+      STARTED=1
+    else
+      SELF_START=1
+      export MAESTRO_DROIDSIM_PORTS="$PORT-$PORT"
+    fi
   fi
 else
   if [ -z "$DEVICE" ]; then
@@ -59,7 +67,9 @@ else
   fi
 fi
 
-adb -s "$DEVICE" install -r "$APK"
+if [ "$SELF_START" = 0 ]; then
+  adb -s "$DEVICE" install -r "$APK"
+fi
 
 TARGET_ARGS=""
 if [ "${E2E_NO_TARGET_FLAG:-0}" != 1 ]; then
@@ -72,5 +82,9 @@ DRIVER_ARGS=""
 if [ -n "${E2E_DRIVER:-}" ]; then
   DRIVER_ARGS="--driver $E2E_DRIVER"
 fi
+DEVICE_ARGS="--device $DEVICE"
+if [ "$SELF_START" = 1 ]; then
+  DEVICE_ARGS="--start-droidsim --app-file $APK"
+fi
 # shellcheck disable=SC2086
-"$ROOT/maestro-runner" --device "$DEVICE" $TARGET_ARGS $DRIVER_ARGS test --output "$ROOT/e2e/out/reports" "$ROOT/e2e/flows/"
+"$ROOT/maestro-runner" $DEVICE_ARGS $TARGET_ARGS $DRIVER_ARGS test --output "$ROOT/e2e/out/reports" "$ROOT/e2e/flows/"

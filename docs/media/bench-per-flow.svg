@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 551" width="600" height="551" role="img" aria-label="Per-flow wall time for the three setups"><title>Per-flow wall time for the three setups</title><style>
+.t{fill:#191919}.s{fill:#666666}.g{stroke:#e3e3e3}
+.c1{fill:#257de0}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
+@media (prefers-color-scheme: dark){
+.t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#333333}
+.c1{fill:#338ced}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+</style><text class="t" x="0" y="22" font-size="18" font-weight="700">Per flow (seconds, median of 3)</text><text class="s" x="0" y="44" font-size="13">Lower is better</text>
+<rect class="c1" x="0" y="58" width="12" height="12" rx="3"/><text class="t" x="18" y="69" font-size="13">maestro-runner + droidsim</text>
+<rect class="c2" x="200" y="58" width="12" height="12" rx="3"/><text class="t" x="218" y="69" font-size="13">maestro-runner + emulator</text>
+<rect class="c3" x="400" y="58" width="12" height="12" rx="3"/><text class="t" x="418" y="69" font-size="13">Maestro CLI + emulator</text>
+<text class="t" x="158" y="114" text-anchor="end" font-size="13.5">01 launch + clearState</text>
+<path class="c1" d="M170,92 h25.6875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-25.6875 z"/>
+<text class="s" x="204.6875" y="101.5" font-size="11">2.0</text>
+<path class="c2" d="M170,105 h25.6875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-25.6875 z"/>
+<text class="s" x="204.6875" y="114.5" font-size="11">2.0</text>
+<path class="c3" d="M170,118 h37.5625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-37.5625 z"/>
+<text class="s" x="216.5625" y="127.5" font-size="11">2.8</text>
+<text class="t" x="158" y="165" text-anchor="end" font-size="13.5">03 form input</text>
+<path class="c1" d="M170,143 h34.59375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-34.59375 z"/>
+<text class="s" x="213.59375" y="152.5" font-size="11">2.6</text>
+<path class="c2" d="M170,156 h147.40624999999997 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-147.40624999999997 z"/>
+<text class="s" x="326.40625" y="165.5" font-size="11">10.2</text>
+<path class="c3" d="M170,169 h374.515625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-374.515625 z"/>
+<text class="s" x="553.515625" y="178.5" font-size="11">25.5</text>
+<text class="t" x="158" y="216" text-anchor="end" font-size="13.5">04 scroll long list</text>
+<path class="c1" d="M170,194 h263.1875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-263.1875 z"/>
+<text class="s" x="442.1875" y="203.5" font-size="11">18.0</text>
+<path class="c2" d="M170,207 h376.0 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-376.0 z"/>
+<text class="s" x="555.0" y="216.5" font-size="11">25.6</text>
+<path class="c3" d="M170,220 h335.921875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-335.921875 z"/>
+<text class="s" x="514.921875" y="229.5" font-size="11">22.9</text>
+<text class="t" x="158" y="267" text-anchor="end" font-size="13.5">05 dialog</text>
+<path class="c1" d="M170,245 h27.171875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-27.171875 z"/>
+<text class="s" x="206.171875" y="254.5" font-size="11">2.1</text>
+<path class="c2" d="M170,258 h82.09375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-82.09375 z"/>
+<text class="s" x="261.09375" y="267.5" font-size="11">5.8</text>
+<path class="c3" d="M170,271 h212.71875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-212.71875 z"/>
+<text class="s" x="391.71875" y="280.5" font-size="11">14.6</text>
+<text class="t" x="158" y="318" text-anchor="end" font-size="13.5">06 legacy View UI</text>
+<path class="c1" d="M170,296 h31.625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-31.625 z"/>
+<text class="s" x="210.625" y="305.5" font-size="11">2.4</text>
+<path class="c2" d="M170,309 h77.640625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-77.640625 z"/>
+<text class="s" x="256.640625" y="318.5" font-size="11">5.5</text>
+<path class="c3" d="M170,322 h197.875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-197.875 z"/>
+<text class="s" x="376.875" y="331.5" font-size="11">13.6</text>
+<text class="t" x="158" y="369" text-anchor="end" font-size="13.5">07 back stack</text>
+<path class="c1" d="M170,347 h27.171875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-27.171875 z"/>
+<text class="s" x="206.171875" y="356.5" font-size="11">2.1</text>
+<path class="c2" d="M170,360 h46.46875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-46.46875 z"/>
+<text class="s" x="225.46875" y="369.5" font-size="11">3.4</text>
+<path class="c3" d="M170,373 h117.71874999999997 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-117.71874999999997 z"/>
+<text class="s" x="296.71875" y="382.5" font-size="11">8.2</text>
+<text class="t" x="158" y="420" text-anchor="end" font-size="13.5">08 subflow + env</text>
+<path class="c1" d="M170,398 h25.6875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-25.6875 z"/>
+<text class="s" x="204.6875" y="407.5" font-size="11">2.0</text>
+<path class="c2" d="M170,411 h30.140624999999993 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-30.140624999999993 z"/>
+<text class="s" x="209.140625" y="420.5" font-size="11">2.3</text>
+<path class="c3" d="M170,424 h49.4375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-49.4375 z"/>
+<text class="s" x="228.4375" y="433.5" font-size="11">3.6</text>
+<text class="t" x="158" y="471" text-anchor="end" font-size="13.5">09 JavaScript</text>
+<path class="c1" d="M170,449 h28.65625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-28.65625 z"/>
+<text class="s" x="207.65625" y="458.5" font-size="11">2.2</text>
+<path class="c2" d="M170,462 h56.859374999999986 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-56.859374999999986 z"/>
+<text class="s" x="235.859375" y="471.5" font-size="11">4.1</text>
+<path class="c3" d="M170,475 h123.65625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-123.65625 z"/>
+<text class="s" x="302.65625" y="484.5" font-size="11">8.6</text>
+<text class="t" x="158" y="522" text-anchor="end" font-size="13.5">10 repeat / retry</text>
+<path class="c1" d="M170,500 h157.796875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-157.796875 z"/>
+<text class="s" x="336.796875" y="509.5" font-size="11">10.9</text>
+<path class="c2" d="M170,513 h186.0 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-186.0 z"/>
+<text class="s" x="365.0" y="522.5" font-size="11">12.8</text>
+<path class="c3" d="M170,526 h341.859375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-341.859375 z"/>
+<text class="s" x="520.859375" y="535.5" font-size="11">23.3</text>
+<line class="g" x1="170" y1="88" x2="170" y2="541" stroke-width="1"/></svg>

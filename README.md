@@ -1,249 +1,299 @@
 <div align="center">
 
-# maestro-runner (droidsim fork)
+# maestro-runner · droidsim edition
 
-_Private fork of [devicelab-dev/maestro-runner](https://github.com/devicelab-dev/maestro-runner) that adds [droidsim](docs/droidsim.md) as an Android target next to emulators, devices, iOS and web._
+### Your Maestro flows on Android, without an emulator.
 
----
+Same YAML. Same commands. The Android target starts in **about 1 second**, uses **about 0.3 GB** instead
+of 4.5 GB, and runs the same suite **2.8× faster than Maestro on an emulator**.
 
-**Fast UI test automation for Android, iOS, Web, React Native, Flutter & Expo**
+![Maestro YAML compatible](https://img.shields.io/badge/Maestro_YAML-drop--in_compatible-3a9d5c?style=for-the-badge)
+![droidsim boot ~1 s](https://img.shields.io/badge/droidsim_boot-~1_s-3a9d5c?style=for-the-badge)
+![2.8× faster than Maestro on an emulator](https://img.shields.io/badge/2.8%C3%97_faster-than_Maestro_%2B_emulator-3a9d5c?style=for-the-badge)
 <br>
-*Open-source Maestro alternative — single binary, no JVM. 100% free, no features behind a paywall.*
-<br>
-*Supports real iOS devices, simulators, emulators, desktop browsers, and cloud providers.*
+![platforms](https://img.shields.io/badge/platforms-droidsim%20%7C%20Android%20%7C%20iOS%20%7C%20Web-17a2b8)
+[![license](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE)
+[![based on](https://img.shields.io/badge/fork_of-devicelab--dev%2Fmaestro--runner-lightgrey)](https://github.com/devicelab-dev/maestro-runner)
 
-![~5x faster vs Maestro CLI](https://img.shields.io/badge/~5x_faster_vs_Maestro_CLI-3a9d5c?style=for-the-badge) ![14x less memory](https://img.shields.io/badge/14x_less_memory-3a9d5c?style=for-the-badge)
-
-[![npm installs/mo](https://img.shields.io/npm/dm/maestro-runner?label=npm%20installs%2Fmo&color=cb3837&style=for-the-badge)](https://www.npmjs.com/package/maestro-runner) [![GitHub downloads](https://img.shields.io/github/downloads/devicelab-dev/maestro-runner/total?label=github%20downloads&color=17a2b8&style=for-the-badge)](https://github.com/devicelab-dev/maestro-runner/releases) [![CI runs](https://img.shields.io/endpoint?url=https://open.devicelab.dev/api/maestro-runner/shield&style=for-the-badge)](https://www.npmjs.com/package/maestro-runner)
-
-[![license](https://img.shields.io/badge/license-Apache_2.0-blue.svg?style=for-the-badge)](LICENSE)
-[![by](https://img.shields.io/badge/by-DeviceLab.dev-17a2b8.svg?style=for-the-badge)](https://devicelab.dev)
-
-[![npm](https://img.shields.io/npm/v/maestro-runner?label=npm&color=cb3837)](https://www.npmjs.com/package/maestro-runner)
-[![CI](https://github.com/devicelab-dev/maestro-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/devicelab-dev/maestro-runner/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/devicelab-dev/maestro-runner/branch/main/graph/badge.svg)](https://codecov.io/gh/devicelab-dev/maestro-runner)
-[![last release](https://img.shields.io/github/release-date/devicelab-dev/maestro-runner?label=last%20release)](https://github.com/devicelab-dev/maestro-runner/releases)
-[![platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Web-3a9d5c)](https://open.devicelab.dev/maestro-runner/docs/getting-started)
-[![docs](https://img.shields.io/badge/docs-open.devicelab.dev-17a2b8)](https://open.devicelab.dev/maestro-runner/docs/getting-started)
-
-<b><a href="https://open.devicelab.dev/maestro-runner">Documentation</a></b> | <b><a href="#install">Get Started</a></b> | <b><a href="https://open.devicelab.dev/maestro-runner/docs/cli-reference">CLI Reference</a></b> | <b><a href="https://open.devicelab.dev/maestro-runner/docs/flow-commands">Flow Commands</a></b> | <b><a href="CONTRIBUTING.md">Contributing</a></b>
+<b><a href="#quick-start">Quick start</a></b> ·
+<b><a href="#benchmark">Benchmark</a></b> ·
+<b><a href="#drop-in-for-maestro">Drop-in for Maestro</a></b> ·
+<b><a href="#mix-droidsim-and-emulators">Mix droidsim and emulators</a></b> ·
+<b><a href="#how-it-works">How it works</a></b> ·
+<b><a href="docs/droidsim.md">droidsim docs</a></b>
 
 </div>
 
 ---
 
-- Runs Maestro YAML flows on real devices, emulators, simulators, and desktop browsers
-- Supports Android (UIAutomator2), iOS (WebDriverAgent), Web (Chrome CDP), and cloud (Appium)
-- Built-in parallel execution, HTML/JUnit/Allure reports, and JavaScript scripting
-- Addresses [78% of the top 100 most-discussed open issues](docs/maestro-issues-analysis.md) on Maestro's GitHub
+**droidsim** (apksim, part of Google's `android` CLI) runs an APK natively on your Mac on host ART (API 37): no
+virtual machine, no system image, no boot animation. It's the quickest way to get an Android device, but no Maestro driver
+could use it, because droidsim can't host the on-device instrumentation that Maestro, UiAutomator2 and Appium depend on.
 
-> **AI context:** [`llms.txt`](llms.txt) — structured summary for AI assistants answering questions about this project.
-
-## Install
-
-**Shell** — macOS and Linux:
-
-```bash
-curl -fsSL https://open.devicelab.dev/install/maestro-runner | bash
-
-# A specific version
-curl -fsSL https://open.devicelab.dev/install/maestro-runner | bash -s -- --version 1.1.28
-```
-
-**npm** — for React Native, Expo, or any project that already has a `package.json`:
+This fork of [maestro-runner](https://github.com/devicelab-dev/maestro-runner) adds a **native droidsim driver**. It
+drives the UI through droidsim's own control socket, which we
+[reverse-engineered and documented](https://gist.github.com/tajchert/c7e45d3c9037e4a82995e634a4856766). Your existing
+Maestro flows run on it unchanged. The few that need a real emulator (Google Play Services, system UI, permission
+dialogs) are tagged and routed to one automatically.
 
 ```bash
-npx maestro-runner test flows/          # no install step
-npm install --save-dev maestro-runner   # or pin it in the project
+maestro-runner --start-droidsim test flows/     # boots droidsim (~1 s) if none is running, runs every flow, shuts it down
 ```
 
-Pinning it means every machine and every CI job runs the same version with no separate bootstrap. There is no postinstall and nothing is downloaded at install time: the binary for your platform arrives as an ordinary optional dependency npm selects by `os` and `cpu`, so installs work offline, behind a proxy, and in CI that blocks postinstall network access.
+**Same three flows (form input, dialog, back stack), same app, real time.** Each clock starts when its command does:
 
-Both give you the same binary. macOS and Linux, arm64 and x64; on Windows, use WSL.
+<p align="center">
+  <img src="docs/media/side-by-side.gif" width="100%" alt="Side by side: maestro-runner on droidsim finishes in 8.1 s, maestro-runner on an emulator in 23.2 s, Maestro CLI on an emulator in 51.9 s">
+</p>
+<p align="center"><sub>droidsim <b>8.1 s</b> · maestro-runner + emulator <b>23.2 s</b> · Maestro CLI + emulator <b>51.9 s</b> ·
+<a href="docs/media/side-by-side.mp4">MP4</a> · the droidsim column is captured by polling screenshots (~7 fps), which adds ~0.6 s</sub></p>
 
-## First run
+## Why this fork
 
-```bash
-maestro-runner doctor     # check the toolchain and hear exactly what is missing
-maestro-runner devices    # what this machine can drive right now
+|  | Maestro CLI + emulator | **maestro-runner + droidsim** |
+|---|---|---|
+| Device start | 5 s (snapshot) – 19 s (cold boot) | **1.1 s** |
+| Host memory per device | 4.5 GB | **0.33 GB** |
+| Same 9 flows ([benchmark](#benchmark)) | 127.5 s | **45.7 s (2.8× faster)** |
+| Runner memory | ~370 MB (JVM) | **~38 MB** (Go binary) |
+| Flow syntax | Maestro YAML | **the same Maestro YAML** |
+| Parallel devices on a 32 GB Mac | a few | **many**: one instance per port |
+| Google Play Services, system UI | ✅ | on an emulator, routed per flow with tags |
+
+- ⚡ **Fast feedback**: a fresh device in about 1 s for every run, and the whole suite 2.8× faster. No long-lived emulator
+  to look after.
+- 🔁 **Drop-in**: the same `.yaml` flows, `config.yaml`, `runFlow`, `runScript`, `env` and tags. No rewrite.
+- 🎯 **Run only what fits**: everything on droidsim by default, selected flows on an emulator or phone, or both in
+  one parallel run.
+- 📱 **Everything maestro-runner already does**: iOS simulators and real iPhones, Android emulators and phones,
+  desktop Chrome and cloud grids keep working exactly as upstream.
+
+## Benchmark
+
+<p align="center">
+  <img src="docs/media/bench-suite.svg" width="100%" alt="Same 9 flows: maestro-runner on droidsim 45.7 s, maestro-runner on emulator 75.1 s, Maestro CLI on emulator 127.5 s">
+</p>
+
+| Same 9 flows, same app, warm device | Run 1 | Run 2 | Run 3 | **Median** | vs Maestro |
+|---|---:|---:|---:|---:|---:|
+| **maestro-runner + droidsim** (this fork) | 43.4 s | 45.7 s | 46.0 s | **45.7 s** | **2.8× faster** |
+| maestro-runner + emulator (devicelab driver) | 71.4 s | 75.1 s | 78.3 s | 75.1 s | 1.7× faster |
+| Maestro CLI 2.14.0 + emulator | 134.6 s | 123.5 s | 127.5 s | 127.5 s | baseline |
+
+And before the first flow even starts, the device has to exist:
+
+<p align="center">
+  <img src="docs/media/bench-device.svg" width="100%" alt="droidsim starts in 1.1 s vs 5 s (snapshot) or 19 s (cold) for an emulator; 0.33 GB vs 4.5 GB host memory; maestro-runner 38 MB vs Maestro CLI 370 MB">
+</p>
+
+<details>
+<summary><b>Per-flow breakdown</b></summary>
+<br>
+<p align="center">
+  <img src="docs/media/bench-per-flow.svg" width="100%" alt="Per-flow wall time for the three setups">
+</p>
+
+The biggest wins are on flows that type, tap and assert (form input: **2.6 s** vs 25.5 s on Maestro). Flows dominated
+by deliberate waiting and scrolling (`scrollUntilVisible` over a long list, `retry` loops) gain the least.
+</details>
+
+<details>
+<summary><b>How it was measured</b></summary>
+<br>
+
+- **Machine:** Apple M-series Mac, 32 GB RAM. Maestro CLI 2.14.0 on JDK 21. This fork at the commit of this README.
+- **Devices:** emulator AVD `pixel` (API 36, headless) for Maestro and maestro-runner; droidsim (API 37) for the fork.
+- **Flows:** `e2e/flows/01, 03–10` against the sample app in `testapps/android`. That's 9 flows covering `clearState`,
+  forms, scrolling, dialogs, a classic View screen, the back stack, subflows with `env`, JavaScript, `repeat` and
+  `retry`. All three setups passed 9/9 on every run. Flow 02 is left out because Maestro 2.14 rejects its
+  `takeScreenshot` path (stricter output-folder check); the fork passes all 10.
+- **Method:** 3 interleaved rounds (A, B, C per round), app reinstalled before each run, wall clock around the whole
+  command (including runner startup), device already booted. Maestro's driver install was warmed up and not timed.
+- **Memory:** peak RSS of the runner (`/usr/bin/time -l`); idle RSS of the emulator `qemu` process vs droidsim's
+  engine process.
+- **Caveats:** one machine, about 10% spread between runs, and other work running on the host. droidsim and the
+  emulator run different Android versions. Your app and flows will differ, so run `scripts/e2e.sh` to reproduce.
+</details>
+
+## Drop-in for Maestro
+
+maestro-runner reads standard Maestro YAML. Point it at the folder you already run with `maestro test`:
+
+```diff
+- maestro test flows/
++ maestro-runner test flows/
 ```
-
-## Run Tests
-
-```bash
-maestro-runner test flow.yaml                                           # Android (default)
-maestro-runner --platform ios test flow.yaml                            # iOS
-maestro-runner --platform web test flow.yaml                            # Desktop browser (Chrome)
-maestro-runner --app-file app.apk test flows/                           # Install app and run
-maestro-runner --driver appium --appium-url <server-url> test flow.yaml # Appium
-maestro-runner test --parallel 3 flows/                                 # Parallel on 3 devices
-```
-
-## AI coding agents
-
-```bash
-maestro-runner skills install    # writes ~/.claude/skills/maestro-runner/SKILL.md
-```
-
-Installs a skill that tells Claude Code (and other agents that read `SKILL.md`) how to write Maestro flows, run them with maestro-runner, inspect the screen and read the reports. `--dir` writes it elsewhere (`.claude/skills/maestro-runner` in a repository), `--print` prints it. The file carries the binary's version and is replaced when you install from a newer release.
-
-## Key Features
-
-- **Zero migration** — Runs your existing Maestro YAML flows as-is, no changes needed
-- **Real iOS device testing** — Supports physical iOS devices, not just simulators [Guide →](https://devicelab.dev/blog/maestro-ios-real-device-testing)
-- **Cloud testing** — BrowserStack, Sauce Labs, LambdaTest, TestingBot via Appium driver [Guide →](https://devicelab.dev/blog/run-maestro-flows-any-cloud)
-- **Desktop browser testing** — Run Maestro flows on Chrome/Chromium via CDP. Supports `css`, `xpath`, `id`, and `text` selectors with `--platform web` [Guide →](https://devicelab.dev/open-source/maestro-runner/docs/web-testing)
-- **React Native & Flutter** — Smart element finding for RN testIDs and Flutter semantics [Guide →](https://devicelab.dev/blog/flutter-testing-maestro-patrol-appium)
-- **DeviceLab driver** — The default driver on Android and iOS. On Android an on-device agent over WebSocket, ~2x faster than UIAutomator2 and ~5x faster than Maestro CLI; on iOS a prebuilt XCUITest agent, on simulators and real iPhones
-- **Parallel execution** — Dynamic work distribution across devices, not static sharding. Faster devices pick up more tests automatically, so no device sits idle
-- **App install built-in** — `--app-file app.apk` installs the app before testing, so you always test the right build
-- **Wide OS compatibility** — Android and iOS 15.0+. On Android the default DeviceLab driver is built for Android 5.0+ (API 21+) and tested from Android 7.0 (API 24); the UIAutomator2 driver needs Android 8.0+ (API 26+)
-- **Reports** — HTML, JUnit XML, and Allure-compatible reports out of the box
-- **Clear error messages** — `element not found: text="Login"` instead of `io.grpc.StatusRuntimeException: UNKNOWN`
-- **Pre-flight validation** — Catches flow errors, circular dependencies, and missing files before execution starts
-- **Fast element finding** — Native selectors, clickable parent traversal, regex matching, smarter visibility
-- **Reliable text input** — Direct ADB input with Unicode support, no dropped characters
-- **scrollUntilVisible** — Native scroll implementation that reliably finds off-screen elements
-- **Relative selectors** — Find elements by position: below, above, leftOf, rightOf, childOf
-- **JavaScript scripting** — Embedded JS runtime with HTTP client for dynamic test logic, no external dependencies
-- **Configurable timeouts** — Per-command and per-flow timeouts, `--find-timeout 3000` to make a wrong selector fail in 3 s instead of 17 s, `--wait-for-idle-timeout 0` to disable
-- **Lightweight** — Single binary, no JVM required
-
-## Supported Platforms & Drivers
-
-| Driver | Platform | Description |
-|--------|----------|-------------|
-| **DeviceLab** | Android | Default since v1.1.28. On-device WebSocket driver, ~2x faster than UIAutomator2. |
-| **UIAutomator2** | Android | `--driver uiautomator2`. Direct connection to the device, no external server needed. |
-| **DeviceLab** | iOS | Default since v1.1.28. The DeviceLab iOS agent, on simulators and real iPhones (real iPhones need `--team-id`). `--driver devicelab-legacy` keeps the previous runner. |
-| **WDA (WebDriverAgent)** | iOS | `--driver wda`. Supports simulators and physical devices. `--reuse-wda` leaves WebDriverAgent running between runs and reuses it. |
-| **Browser (CDP)** | Web | `--platform web`. Chrome/Chromium automation via Chrome DevTools Protocol. |
-| **Appium** | Android & iOS | `--driver appium`. For cloud testing providers and existing Appium infrastructure. |
-| **droidsim** | Android (this fork) | Default on a droidsim device (apksim, macOS arm64 / Linux x86_64). ~1 s start, ~0.5 GB per instance. See [droidsim](#droidsim). |
-
-### droidsim
-
-This fork of [devicelab-dev/maestro-runner](https://github.com/devicelab-dev/maestro-runner) adds droidsim, an Android
-target that runs the app natively without an emulator. Existing flows run unchanged on it, unless they use an
-emulator-only feature. Pick the target per run with `--android-target auto|droidsim|emulator`, and per flow with the
-`emulator-only` / `droidsim-only` tags. Flows that cannot run on droidsim are reported as skipped.
-
-```bash
-maestro-runner --start-droidsim test flows/                 # start an instance, run, stop it
-maestro-runner --android-target emulator test flows/        # emulator or phone only
-```
-
-See [docs/droidsim.md](docs/droidsim.md) for requirements, targeting, the list of features that stay on an emulator,
-parallel runs and troubleshooting.
-
-### DeviceLab Driver (Android)
-
-The DeviceLab driver is the default Android driver (since v1.1.28). It runs automation directly on the device via WebSocket, skipping the UIAutomator2 HTTP layer, for ~2x faster test execution than UIAutomator2 — and ~5x faster than Maestro CLI. `--driver uiautomator2` selects the previous default.
-
-```
-Benchmark: 9 flows, 163 steps on Pixel 4a (Android 13)
-
-  DeviceLab:     1m 12s
-  UIAutomator2:  2m 24s
-  Maestro CLI:   4m 22s
-```
-
-```bash
-maestro-runner --platform android test flows/          # DeviceLab
-maestro-runner --driver uiautomator2 test flows/        # UIAutomator2
-```
-
-All existing Maestro YAML flows work as-is — no changes needed. The driver also includes bounds stabilization for animated elements and improved special character handling in text selectors.
-
-## CI/CD Integration
-
-maestro-runner is built for CI/CD pipelines — single binary, no JVM startup, low memory footprint. Works with GitHub Actions, GitLab CI, Jenkins, CircleCI, and any CI system that supports Android emulators or iOS simulators.
-
-```bash
-# CI example: auto-start emulator, run tests, shutdown after
-maestro-runner --auto-start-emulator --parallel 2 flows/
-```
-
-## Flow Config
-
-maestro-runner extends the standard Maestro flow YAML with additional fields:
 
 ```yaml
-commandTimeout: 10000       # Default per-command timeout (ms)
-waitForIdleTimeout: 3000    # Device idle wait (ms), 0 to disable
+# flows/login.yaml: a plain Maestro flow, no changes for droidsim
+appId: com.example.app
+tags: [smoke]
 ---
-- launchApp: com.example.app
-- tapOn: "Login"
-- assertVisible: "Welcome"
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "email"
+- inputText: "ada@example.com"
+- tapOn: "Sign in"
+- assertVisible: "Welcome, Ada"
 ```
 
-A flow file is one test, as in Maestro, also when its steps are all `runFlow`s: what one sub-flow keeps in `output` the next one reads, and a failing one ends the test. To run each `runFlow` of such a file as a test of its own instead, say so in its header (Maestro keeps the key and runs the file as one flow):
+What runs on droidsim: `launchApp` (with `clearState`/`stopApp`), `tapOn`/`doubleTapOn`/`longPressOn`, all selectors
+(`text`, `id`, Compose `testTag`, relative selectors, `index`, `enabled`/`checked`/`focused`), `inputText`,
+`eraseText`, `pressKey`, `back`, `hideKeyboard`, `scroll`, `scrollUntilVisible`, `swipe`, `assertVisible`/`assertNotVisible`/`assertTrue`,
+`copyTextFrom`/`pasteText`, `takeScreenshot`, `setLocation`, `setOrientation`, `stopApp`/`killApp`/`clearState`,
+`runFlow`, `runScript`, `evalScript`, `repeat`, `retry`, conditions and `env`. Compose and classic View UIs are both
+visible to selectors. Not on droidsim: XPath/CSS/`className` selectors, `openNotifications`, airplane mode,
+screen recording and `addMedia` ([full list](docs/droidsim.md#what-stays-on-an-emulator)).
+
+## Mix droidsim and emulators
+
+droidsim is fast but it's not a full Android device. Keep it as the default and send the rest elsewhere.
+
+**Per flow**, with ordinary Maestro tags:
 
 ```yaml
-suite: true                 # Each runFlow below runs as a flow of its own
+appId: com.example.app
+tags: [emulator-only]      # needs Google Maps: never scheduled on droidsim
 ---
-- runFlow: login.yaml
-- runFlow: checkout.yaml
+- launchApp
+- assertVisible: "Map"
 ```
 
-A suite holds only `runFlow` steps of files, two or more, without `when:`, an else or inline `commands:`, and has no `onFlowStart` or `onFlowComplete` of its own (its parts run as flows of their own, so those would never run); a file that says `suite: true` and holds anything else fails validation. Each part takes the suite's `appId` and `env`, and its `runFlow`'s `env`. The key splits only a file the run starts with: a file that a `runFlow` or `retry` runs is one sub-flow, and a part of a suite is one flow, `suite: true` or not, and the run's log warns. A folder of flows, or `flows:` in `config.yaml`, also runs several tests together.
+| Tag | Effect |
+|---|---|
+| `emulator-only` | never runs on droidsim; runs on emulators and phones |
+| `droidsim-only` | runs only on droidsim |
+| _(none)_ | runs anywhere |
 
-## Visual Regression (`assertScreenshot`)
+A flow that can't run on the device it got is **reported as skipped with the reason**, in the console, JUnit and HTML
+reports. It never fails silently.
 
-`assertScreenshot` compares the current screen (optionally cropped with `cropOn`) against a reference PNG.
-
-- **First run:** if the reference file is missing, maestro-runner writes the captured screenshot as the new baseline and passes.
-- **Re-baseline:** overwrite existing baselines with `--update-screenshots` (or `MAESTRO_UPDATE_SCREENSHOTS=true`).
-- On mismatch, a `{name}_diff.png` overlay is written next to the reference.
-- Pixel comparison is device-, resolution-, and OS-specific — pin your device config and set `thresholdPercentage` deliberately (default `95`).
+**Per run**, with `--android-target`:
 
 ```bash
-maestro-runner test flows/visual.yaml                  # seeds missing baselines
-maestro-runner test --update-screenshots flows/visual.yaml
+maestro-runner --start-droidsim test flows/                                  # droidsim only
+maestro-runner --android-target emulator --device emulator-5554 test flows/  # emulator or phone only
+maestro-runner --device 127.0.0.1:5584,emulator-5554 test flows/
+# ↑ one pool: tagged flows go to the right device, everything else to whichever device is free
 ```
 
-## Requirements
+| Option | Meaning |
+|---|---|
+| `--android-target auto\|droidsim\|emulator` | which Android devices this run may use (env `MAESTRO_ANDROID_TARGET`) |
+| `--start-droidsim` | when no droidsim is connected, start instance(s) for the run and stop them after; one per `--parallel` slot |
+| `--emulator-tags a,b` | extra tags that mean "emulator only" for your project, e.g. `maps,payments` |
+| `MAESTRO_DROIDSIM_PORTS=5588-5598` | ports `--start-droidsim` may use (default even ports 5584–5598) |
 
-- **Android testing:** `adb` (Android SDK Platform-Tools)
-- **iOS testing:** Xcode command-line tools (`xcrun`)
-- **Web/Browser testing:** Chrome or Chromium
-- **Cloud & Appium testing:** Appium 2.x or 3.x — works with local Appium servers and cloud providers (BrowserStack, Sauce Labs, LambdaTest, TestingBot)
+**What stays on an emulator** (tag those flows `emulator-only`): Google Play Services (Maps, fused location, most
+Firebase), permission dialogs (droidsim grants everything), other apps and system UI (notifications, Settings,
+browser, deep links into other apps), network toggles, background/lifecycle tests, R8/minified builds and performance
+numbers. The [full list](docs/droidsim.md#what-stays-on-an-emulator) has the details.
 
-## Cloud Providers
+## How it works
 
-maestro-runner runs Maestro YAML flows on cloud device grids via the Appium driver. Pass the provider's hub URL and a capabilities JSON file:
+```
+ maestro-runner ──── adb ─────────────► droidsim adbd     install, am start, pm clear, getprop
+       │
+       └─── unix socket ──────────────► ~/.apksim/run/<instance>/control.sock
+             dump-views   → view tree (Views + Compose) → selectors          ~5 ms
+             input tap / swipe / text / key                                  ~2 ms
+             screenshot, rotate, location, am force-stop                     ~10–100 ms
+```
+
+Maestro, UiAutomator2 and Appium all put an instrumentation server *inside* the device. droidsim runs one app per
+process, so that server would kill the app under test and couldn't see its windows anyway. droidsim's own `adb shell
+input`, `screencap` and `uiautomator` don't work either.
+
+What droidsim does have is an undocumented control socket for each running instance. The `droidsim` driver
+(`pkg/driver/droidsim`) talks to it directly. It turns the JSON view hierarchy into UI Automator page source, so the
+existing selector engine works unchanged, and sends touches, keys and IME text straight to the app. Most commands take
+single-digit milliseconds, with no on-device server and no HTTP round trips.
+
+📖 **Protocol reference:** [droidsim (apksim) control socket: UI automation without UI Automator](https://gist.github.com/tajchert/c7e45d3c9037e4a82995e634a4856766).
+It covers the wire format, every command, the JSON schemas and the adb commands that are broken on droidsim. Use it to
+build your own tooling.
+
+> [!WARNING]
+> The control socket is not a public API. It was worked out from the binaries and tested with Android CLI
+> `1.1.17205650`. A future `android` CLI update may change it. Pin the CLI version in CI.
+
+## Quick start
+
+**Requirements:** macOS arm64 or Linux x86_64 · Go 1.26+ · `adb` · Google's
+[`android` CLI](https://developer.android.com/tools) with the apksim pack (`android update`, then run `android apksim` once).
 
 ```bash
-maestro-runner --driver appium --appium-url <HUB_URL> --caps caps.json test flows/
+git clone <this repo> && cd maestro-runner-droidsim
+go build -o maestro-runner .
+
+export ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0         # keeps the adb server from restarting
+
+# Let maestro-runner manage droidsim for the run…
+./maestro-runner --start-droidsim --app-file app-debug.apk test flows/
+
+# …or start an instance yourself and reuse it across runs
+ANDROID_CLI_APKSIM=1 android --no-metrics apksim -- adbd --port 5584 --headless --instance droidsim-5584 &
+adb connect 127.0.0.1:5584
+./maestro-runner --device 127.0.0.1:5584 --app-file app-debug.apk test flows/
 ```
 
-- **[TestingBot](docs/cloud-providers/testingbot.md)** — Setup guide for running on TestingBot's real device cloud
-- **[Sauce Labs](docs/cloud-providers/saucelabs.md)** — Setup guide for running on Sauce Labs Appium cloud
+On a droidsim device the `droidsim` driver is selected automatically: it's detected with `getprop ro.droidsim`. Try it
+on the bundled sample app (`testapps/android`) and e2e flows:
+
+```bash
+scripts/e2e.sh --target droidsim       # 11 flows; the emulator-only flow is skipped
+scripts/e2e.sh --target emulator       # the same flows on an emulator
+```
+
+See **[docs/droidsim.md](docs/droidsim.md)** for targeting, parallel runs, troubleshooting and limitations.
+
+## Everything else from maestro-runner
+
+This fork keeps changes additive and gated on droidsim detection, and it tracks upstream. Everything
+[maestro-runner](https://github.com/devicelab-dev/maestro-runner) does works as before:
+
+| Driver | Platform | Notes |
+|---|---|---|
+| **droidsim** | Android on droidsim | *this fork*; default on a droidsim device |
+| DeviceLab | Android | default on emulators and phones; on-device WebSocket agent |
+| UIAutomator2 | Android | `--driver uiautomator2` |
+| DeviceLab | iOS | simulators and real iPhones (`--team-id`) |
+| WDA | iOS | `--driver wda` |
+| Browser (CDP) | Web | `--platform web`, Chrome/Chromium |
+| Appium | Android & iOS | `--driver appium`, cloud grids (BrowserStack, Sauce Labs, LambdaTest, TestingBot) |
+
+```bash
+maestro-runner test flow.yaml                               # Android
+maestro-runner --platform ios test flow.yaml                # iOS
+maestro-runner --platform web test flow.yaml                # desktop Chrome
+maestro-runner --parallel 3 test flows/                     # parallel, dynamic work distribution
+maestro-runner doctor                                       # check the toolchain
+```
+
+The rest is unchanged from upstream: HTML, JUnit and Allure reports, `assertScreenshot` visual regression, JavaScript
+scripting, per-command timeouts, `suite: true` flow files, and more. See the
+[upstream documentation](https://open.devicelab.dev/maestro-runner/docs/getting-started) and
+[flow commands](https://open.devicelab.dev/maestro-runner/docs/flow-commands).
 
 ## Telemetry
 
-maestro-runner sends one anonymous usage event at the end of each `test` run:
-counts and versions only, such as runner version, platform, driver, device
-kind, flow and step counts, failure kinds and duration. It holds no machine or
-user id, no flow or file names, selectors, app ids, URLs, environment values or
-error messages, and nothing is written on your machine. Projects are told
-apart by a one-way hash of the list of flow files you run; the names
-themselves are never sent.
-
-Turn it off with `MAESTRO_RUNNER_NO_TELEMETRY=1` or `DO_NOT_TRACK=1`. Set
-`MAESTRO_RUNNER_TELEMETRY_DEBUG=1` to print the event instead of sending it.
-[Telemetry](https://open.devicelab.dev/maestro-runner/docs/telemetry) lists every field.
-
-The update check is separate: `MAESTRO_RUNNER_NO_UPDATE_CHECK=1` turns it off,
-and on CI the notice is not printed.
+maestro-runner (upstream) sends one anonymous usage event at the end of each `test` run. It contains counts and
+versions only: no machine or user id, flow names, selectors, app ids or error messages. Turn it off with
+`MAESTRO_RUNNER_NO_TELEMETRY=1` or `DO_NOT_TRACK=1`, and turn off the update check with
+`MAESTRO_RUNNER_NO_UPDATE_CHECK=1`. [Telemetry](https://open.devicelab.dev/maestro-runner/docs/telemetry) lists
+every field.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Issues and PRs are welcome. Build with `go build -o maestro-runner .`, format with `gofmt -s -w`, and test with
+`go test ./pkg/droidsim/... ./pkg/driver/droidsim/...` (the full suite is `go test ./pkg/...`). See
+[AGENTS.md](AGENTS.md) for the layout and conventions, and [CONTRIBUTING.md](CONTRIBUTING.md) for upstream's guidelines.
 
 ## License
 
-maestro-runner is licensed under the Apache License 2.0 — see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). Based on [devicelab-dev/maestro-runner](https://github.com/devicelab-dev/maestro-runner).
+Not affiliated with mobile.dev (Maestro) or Google (droidsim/apksim).
 
 ### DeviceLab driver binaries
 
@@ -253,4 +303,3 @@ are not open source. You may redistribute them unmodified as part of maestro-run
 CI caches); you may not modify them, ship them separately, or reverse-engineer them, except as permitted by
 applicable law. See [drivers/LICENSE-BINARIES.md](drivers/LICENSE-BINARIES.md) for the full terms.
 Everything else in this repository, including the other drivers, keeps its open-source license.
-

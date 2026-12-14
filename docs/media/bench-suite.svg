@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 218" width="600" height="218" role="img" aria-label="Suite wall time: maestro-runner on droidsim 45.7 s, maestro-runner on emulator 75.1 s, Maestro CLI on emulator 127.5 s"><title>Suite wall time: maestro-runner on droidsim 45.7 s, maestro-runner on emulator 75.1 s, Maestro CLI on emulator 127.5 s</title><style>
+.t{fill:#191919}.s{fill:#666666}.g{stroke:#e3e3e3}
+.c1{fill:#257de0}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
+@media (prefers-color-scheme: dark){
+.t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#333333}
+.c1{fill:#338ced}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+</style><text class="t" x="0" y="22" font-size="18" font-weight="700">Same 9 Maestro flows, same app: wall time</text><text class="s" x="0" y="44" font-size="13">Median of 3 runs · device already booted · lower is better</text><text class="t" x="158" y="85.0" text-anchor="end" font-size="15" font-weight="600">maestro-runner</text>
+<text class="s" x="158" y="101.0" text-anchor="end" font-size="12.5">on droidsim</text>
+<path class="c1" d="M170,70 h107.11372549019607 a4,4 0 0 1 4,4 v26 a4,4 0 0 1 -4,4 h-107.11372549019607 z"/>
+<text class="t" x="289.1137254901961" y="92.0" font-size="15" font-weight="700">45.7 s<tspan class="s" font-weight="400" font-size="13">  2.8× faster</tspan></text>
+<text class="t" x="158" y="133.0" text-anchor="end" font-size="15" font-weight="600">maestro-runner</text>
+<text class="s" x="158" y="149.0" text-anchor="end" font-size="12.5">on emulator</text>
+<path class="c2" d="M170,118 h178.59607843137255 a4,4 0 0 1 4,4 v26 a4,4 0 0 1 -4,4 h-178.59607843137255 z"/>
+<text class="t" x="360.5960784313726" y="140.0" font-size="15" font-weight="700">75.1 s<tspan class="s" font-weight="400" font-size="13">  1.7× faster</tspan></text>
+<text class="t" x="158" y="181.0" text-anchor="end" font-size="15" font-weight="600">Maestro CLI 2.14</text>
+<text class="s" x="158" y="197.0" text-anchor="end" font-size="12.5">on emulator</text>
+<path class="c3" d="M170,166 h306.0 a4,4 0 0 1 4,4 v26 a4,4 0 0 1 -4,4 h-306.0 z"/>
+<text class="t" x="488.0" y="188.0" font-size="15" font-weight="700">127.5 s<tspan class="s" font-weight="400" font-size="13">  baseline</tspan></text>
+<line class="g" x1="170" y1="64" x2="170" y2="206" stroke-width="1"/></svg>

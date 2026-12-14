@@ -21,7 +21,7 @@ real devices, iOS and web. Upstream is the `upstream` git remote; keep changes a
 - Fast tier (only the packages you touched): `go test ./pkg/droidsim/... ./pkg/driver/droidsim/...` etc.
 - Full unit suite: `go test ./pkg/...` (~6 min; run in the background).
 - Vet: `go vet ./pkg/<pkg>/...`.
-- droidsim device: `droidsim start --port N` → adb serial `127.0.0.1:N`; `droidsim stop --port N`. Use your own even port 5584–5598.
+- droidsim device (machine-local wrapper `droidsim`; without it use `maestro-runner --start-droidsim`): `droidsim start --port N` → adb serial `127.0.0.1:N`; `droidsim stop --port N`. Use your own even port 5584–5598.
   Always `export ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0` and pass `-s <serial>` to adb.
 - e2e: `scripts/e2e.sh --target droidsim|emulator` (runs `e2e/flows/` against the sample app).
 

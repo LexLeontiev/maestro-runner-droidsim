@@ -22,10 +22,11 @@ Why use it:
 Start an instance and run flows on it:
 
 ```bash
-droidsim start --port 5584
 export ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0   # keeps the adb server from restarting
+ANDROID_CLI_APKSIM=1 android --no-metrics apksim -- adbd --port 5584 --headless --instance droidsim-5584 &
+adb connect 127.0.0.1:5584
 maestro-runner --device 127.0.0.1:5584 test flows/
-droidsim stop --port 5584
+kill %1                                   # stop the instance
 ```
 
 Or let maestro-runner start and stop the instance for the run:
@@ -142,7 +143,7 @@ Things that behave differently on droidsim:
 Other limits:
 
 - Google Play Services, including Google Maps and fused location. Plain `LocationManager` location works
-  (set with `droidsim raw ctl location set LAT LON`).
+  (set with `android apksim -- ctl <instance> location set LAT LON`, or `setLocation` in a flow).
 - Background and lifecycle tests, such as backgrounding the app and resuming it.
 - R8/minified builds. Run them on an emulator or device.
 - Performance numbers. droidsim timings are not comparable to an emulator or a phone.
@@ -152,7 +153,7 @@ version is a documentation change, not a code change.
 
 ## Parallel runs
 
-Each droidsim instance needs its own port and its own instance name. The wrapper convention is `droidsim-<port>`.
+Each droidsim instance needs its own port and its own instance name. maestro-runner uses `droidsim-<port>`.
 
 - `--start-droidsim --parallel N` starts N instances on free ports and runs one flow queue across them.
 - `MAESTRO_DROIDSIM_PORTS=5588-5598` limits which ports are used, which is useful when several agents or sessions share
@@ -206,9 +207,9 @@ go test ./pkg/droidsim/... ./pkg/driver/droidsim/... ./pkg/executor/...
 
 - **Installing an APK while the app runs is slow (about 30 s).** `adb install` force-stops the app first, and that is
   slow on droidsim. maestro-runner stops the app through the control socket before an install. Do the same by hand with
-  `droidsim raw ctl` (`am force-stop <pkg>`) or `droidsim stop` before installing manually.
+  `android apksim -- ctl <instance> am force-stop <pkg>` before installing manually.
 - **`adb shell input tap` returns 0 but does nothing.** droidsim's adbd ignores `input` and `screencap`. Use the control
-  socket (`droidsim raw help` lists `input` and `screenshot`), which maestro-runner does for you.
+  socket (`android apksim -- ctl <instance> help` lists `input` and `screenshot`), which maestro-runner does for you.
 - **`adb shell am force-stop` takes 30 s and does nothing.** Use the socket's `am force-stop` or `quit` instead.
 - **Shell operators fail with "droidsim adbd runs single commands only".** `;`, `&`, `&&` and `sh -c` are not supported.
   Run one command per `adb shell` call.
