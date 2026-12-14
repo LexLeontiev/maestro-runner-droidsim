@@ -1,0 +1,180 @@
+# droidsim
+
+droidsim (apksim, from the Android CLI) runs an Android app natively on the Mac, without an emulator. maestro-runner
+drives it through a `droidsim` driver. Existing Maestro YAML flows run on it unchanged, unless they use something
+listed under [What stays on an emulator](#what-stays-on-an-emulator).
+
+Why use it:
+
+- Starts in about 1 s, against a few seconds to minutes for an emulator.
+- About 0.5 GB of memory per instance, against about 4 GB for an API 37 emulator.
+- Flows run 2-3x faster than on an emulator, because taps, screenshots and view dumps go through a local control socket.
+
+## Requirements
+
+- macOS arm64 or Linux x86_64.
+- The Android CLI with the `apksim` pack. Install or update it with `android update`, then run `android apksim` once.
+  `maestro-runner` looks for the pack under `~/.android/cli/packs/*/apksim`.
+- `adb` on `PATH` (the Android platform tools).
+
+## Quick start
+
+Start an instance and run flows on it:
+
+```bash
+droidsim start --port 5584
+export ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0   # keeps the adb server from restarting
+maestro-runner --device 127.0.0.1:5584 test flows/
+droidsim stop --port 5584
+```
+
+Or let maestro-runner start and stop the instance for the run:
+
+```bash
+maestro-runner --start-droidsim test flows/
+```
+
+`--start-droidsim` picks a free even port from 5584 to 5598 and stops what it started when the run ends. Set
+`MAESTRO_DROIDSIM_PORTS=5588-5598` to narrow the range. With `--parallel N` it starts N instances.
+
+The droidsim serial is `127.0.0.1:<port>`. Never assume a serial prefix: maestro-runner detects droidsim with
+`adb -s <serial> shell getprop ro.droidsim`, which prints `1` on droidsim.
+
+## Driver selection
+
+On a droidsim device the `droidsim` driver is picked automatically. You do not need `--driver`.
+
+```bash
+maestro-runner --driver droidsim --device 127.0.0.1:5584 test flows/   # same result, explicit
+```
+
+- `--driver droidsim` on a device that is not droidsim fails with a message that says droidsim is required.
+- `--driver devicelab` or `--driver uiautomator2` on droidsim fails fast. Those drivers need an on-device server that
+  droidsim does not host. Run the flow on an emulator instead.
+
+## Choosing emulator or droidsim
+
+### Per run: `--android-target`
+
+| Value | Meaning |
+|-------|---------|
+| `auto` (default) | Any Android device: droidsim, emulator or phone. |
+| `droidsim` | Only droidsim devices. |
+| `emulator` | Any non-droidsim device: an emulator or a real phone. |
+
+Env: `MAESTRO_ANDROID_TARGET`. The flag filters auto-detection and `--device` lists. If no matching device is
+connected, the run fails with a hint (for example, "connect one, or pass --start-droidsim").
+
+```bash
+maestro-runner --android-target emulator test flows/
+maestro-runner --android-target droidsim --start-droidsim test flows/
+```
+
+### Per flow: tags
+
+| Tag | Effect |
+|-----|--------|
+| `emulator-only` | Never scheduled on droidsim. |
+| `droidsim-only` | Only scheduled on droidsim. |
+| extra tags from `--emulator-tags a,b` (env `MAESTRO_EMULATOR_TAGS`) | Count as `emulator-only`. |
+
+```yaml
+appId: com.example.app
+tags:
+  - emulator-only
+---
+- launchApp
+```
+
+A flow tagged both `emulator-only` and `droidsim-only` can never run and is reported as skipped.
+
+### Mixed device pools and skipped reporting
+
+Pass several devices, or use `--parallel` over a mixed set, and each flow runs only on devices that may run it:
+
+```bash
+maestro-runner --device 127.0.0.1:5584,emulator-5554 test flows/
+```
+
+When no device in the run can run a flow, that flow is reported **skipped**, never silently dropped and never failed.
+The reason is written to the console, the flow index and the JUnit report, for example:
+
+```
+not run: needs emulator (tag emulator-only)
+```
+
+## What stays on an emulator
+
+As of this version, these do not work on droidsim. Tag such flows `emulator-only`, or run them with
+`--android-target emulator`.
+
+- Google Play Services, including Google Maps and fused location. Plain `LocationManager` location works
+  (set with `droidsim raw ctl location set LAT LON`).
+- Permission dialogs. Permissions are pre-granted; `pm revoke` is ignored.
+- Other apps and system UI: Settings, the browser, notifications, the status bar (`openNotifications`).
+- `openLink` to `http(s)` URLs and other URLs that no app in the run handles. They open on the host Mac.
+- Deep links that need another app.
+- Airplane mode and network toggles.
+- Screen recording (`startRecording`).
+- `addMedia` and `removeMedia`.
+- XPath selectors, and regex selectors that the droidsim interpreter cannot compile.
+- Checked and selected state assertions: the view dump has no reliable `checked` or `selected` values for every widget.
+- Long press keyevents (`input keyevent --longpress`).
+- Background and lifecycle tests, such as backgrounding the app and resuming it.
+- R8/minified builds. Run them on an emulator or device.
+- Performance numbers. droidsim timings are not comparable to an emulator or a phone.
+
+Anything not listed that fails on droidsim is a bug to report. Anything listed here that starts working in a later
+version is a documentation change, not a code change.
+
+## Parallel runs
+
+Each droidsim instance needs its own port and its own instance name. The wrapper convention is `droidsim-<port>`.
+
+- `--start-droidsim --parallel N` starts N instances on free ports and runs one flow queue across them.
+- `MAESTRO_DROIDSIM_PORTS=5588-5598` limits which ports are used, which is useful when several agents or sessions share
+  the machine.
+- Set the instance name with `MAESTRO_DROIDSIM_INSTANCE` when it is not `droidsim-<port>`. There is no
+  `--droidsim-instance` flag.
+- Each instance is a separate app process. Two runs must not share a port.
+
+Memory: each instance is about 0.5 GB. Budget accordingly on a 32 GB Mac next to Gradle builds.
+
+## End-to-end suite
+
+The sample app in `testapps/android/` and the flows in `e2e/flows/` exercise both targets:
+
+```bash
+scripts/e2e.sh --target droidsim            # starts droidsim on --port (default 5592)
+scripts/e2e.sh --target emulator --device emulator-5554
+```
+
+- `--target droidsim` starts a droidsim instance, runs the flows with `--android-target droidsim` and stops it.
+- `--target emulator` runs the flows with `--android-target emulator` against `--device`, or a running emulator.
+- `E2E_NO_TARGET_FLAG=1` omits `--android-target`, which tests the default `auto` selection.
+
+## Unit tests
+
+No unit test needs a live device, except those behind the `droidsim_e2e` build tag:
+
+```bash
+go test ./pkg/droidsim/... ./pkg/driver/droidsim/... ./pkg/executor/...
+```
+
+## Troubleshooting
+
+- **Installing an APK while the app runs is slow (about 30 s).** `adb install` force-stops the app first, and that is
+  slow on droidsim. maestro-runner stops the app through the control socket before an install. Do the same by hand with
+  `droidsim raw ctl` (`am force-stop <pkg>`) or `droidsim stop` before installing manually.
+- **`adb shell input tap` returns 0 but does nothing.** droidsim's adbd ignores `input` and `screencap`. Use the control
+  socket (`droidsim raw help` lists `input` and `screenshot`), which maestro-runner does for you.
+- **`adb shell am force-stop` takes 30 s and does nothing.** Use the socket's `am force-stop` or `quit` instead.
+- **Shell operators fail with "droidsim adbd runs single commands only".** `;`, `&`, `&&` and `sh -c` are not supported.
+  Run one command per `adb shell` call.
+- **The adb server keeps restarting.** Set `ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0` in the shell that runs `adb` and
+  `maestro-runner`. Never run `adb kill-server` on a shared machine.
+- **`--start-droidsim` says the apksim pack was not found.** Install the Android CLI, run `android update`, then
+  `android apksim` once.
+- **The control socket is missing after `launchApp`.** The socket exists only while an app runs. Wait for the app to
+  start, or check `droidsim status`.
+- **A flow is skipped with "needs emulator".** That is intended. See [What stays on an emulator](#what-stays-on-an-emulator).

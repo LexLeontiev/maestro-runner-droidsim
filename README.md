@@ -117,6 +117,22 @@ Installs a skill that tells Claude Code (and other agents that read `SKILL.md`) 
 | **WDA (WebDriverAgent)** | iOS | `--driver wda`. Supports simulators and physical devices. `--reuse-wda` leaves WebDriverAgent running between runs and reuses it. |
 | **Browser (CDP)** | Web | `--platform web`. Chrome/Chromium automation via Chrome DevTools Protocol. |
 | **Appium** | Android & iOS | `--driver appium`. For cloud testing providers and existing Appium infrastructure. |
+| **droidsim** | Android (this fork) | Default on a droidsim device (apksim, macOS arm64 / Linux x86_64). ~1 s start, ~0.5 GB per instance. See [droidsim](#droidsim). |
+
+### droidsim
+
+This fork of [devicelab-dev/maestro-runner](https://github.com/devicelab-dev/maestro-runner) adds droidsim, an Android
+target that runs the app natively without an emulator. Existing flows run unchanged on it, unless they use an
+emulator-only feature. Pick the target per run with `--android-target auto|droidsim|emulator`, and per flow with the
+`emulator-only` / `droidsim-only` tags. Flows that cannot run on droidsim are reported as skipped.
+
+```bash
+maestro-runner --start-droidsim test flows/                 # start an instance, run, stop it
+maestro-runner --android-target emulator test flows/        # emulator or phone only
+```
+
+See [docs/droidsim.md](docs/droidsim.md) for requirements, targeting, the list of features that stay on an emulator,
+parallel runs and troubleshooting.
 
 ### DeviceLab Driver (Android)
 
