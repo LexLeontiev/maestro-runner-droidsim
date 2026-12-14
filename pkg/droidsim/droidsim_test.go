@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
 	uia2 "github.com/devicelab-dev/maestro-runner/pkg/driver/uiautomator2"
+	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
 	"github.com/devicelab-dev/maestro-runner/pkg/flow"
 )
 
