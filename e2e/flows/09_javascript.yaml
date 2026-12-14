@@ -1,0 +1,16 @@
+appId: dev.maestrorunner.sample
+name: JS evalScript and runScript-free scripting
+---
+- launchApp:
+    clearState: true
+- evalScript: ${output.count = 3}
+- tapOn:
+    id: nav_basics
+- repeat:
+    times: 3
+    commands:
+      - tapOn: "Increment"
+- assertTrue: ${output.count == 3}
+- assertVisible: "Count: 3"
+- evalScript: "${output.label = 'Count: ' + output.count}"
+- assertVisible: ${output.label}

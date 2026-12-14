@@ -1,0 +1,17 @@
+appId: dev.maestrorunner.sample
+name: Basics screen, counter, contentDescription
+tags: [smoke]
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_basics
+- assertVisible: "Hello Maestro"
+- assertVisible: "Count: 0"
+- tapOn: "Increment"
+- tapOn:
+    id: increment
+- assertVisible: "Count: 2"
+- tapOn: "Reset counter"
+- assertVisible: "Count: 0"
+- takeScreenshot: basics_screen

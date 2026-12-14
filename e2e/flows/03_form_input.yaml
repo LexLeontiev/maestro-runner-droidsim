@@ -1,0 +1,25 @@
+appId: dev.maestrorunner.sample
+name: Form text input, assert, eraseText, checkbox, switch
+tags: [smoke]
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_form
+- tapOn: "Name"
+- inputText: "Maestro"
+- tapOn: "Password"
+- inputText: "secret123"
+- assertVisible: "Maestro"
+- eraseText: 3
+- assertVisible: "Maest"
+- tapOn:
+    id: agree_checkbox
+- tapOn:
+    id: notify_switch
+- tapOn: "Submit"
+- assertVisible: "Submitted: Maest agree=true notify=true"
+- tapOn:
+    id: agree_checkbox
+- tapOn: "Submit"
+- assertVisible: "Submitted: Maest agree=false notify=true"

@@ -1,0 +1,13 @@
+appId: dev.maestrorunner.sample
+name: runFlow subflow with env vars
+env:
+  SCREEN_TAG: nav_basics
+  EXPECTED: Hello Maestro
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    file: ../subflows/open_screen.yaml
+    env:
+      SCREEN_TAG: ${SCREEN_TAG}
+- assertVisible: ${EXPECTED}

@@ -1,0 +1,6 @@
+appId: dev.maestrorunner.sample
+name: Droidsim-only trivial assert
+tags: [droidsim-only]
+---
+- launchApp
+- assertVisible: "Sample Home"

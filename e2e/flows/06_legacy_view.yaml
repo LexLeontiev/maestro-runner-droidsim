@@ -1,0 +1,17 @@
+appId: dev.maestrorunner.sample
+name: Classic View screen with resource-id selectors
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_legacy
+- assertVisible:
+    id: legacy_title
+- tapOn:
+    id: legacy_input
+- inputText: "hello"
+- tapOn:
+    id: legacy_button
+- assertVisible: "Legacy: hello"
+- back
+- assertVisible: "Sample Home"

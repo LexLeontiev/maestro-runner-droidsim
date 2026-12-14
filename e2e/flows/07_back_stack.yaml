@@ -1,0 +1,18 @@
+appId: dev.maestrorunner.sample
+name: Back navigation through a stack
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_stack
+- assertVisible: "Stack Level 1"
+- tapOn: "Go deeper"
+- assertVisible: "Stack Level 2"
+- tapOn: "Go deeper"
+- assertVisible: "Bottom of stack"
+- back
+- assertVisible: "Stack Level 2"
+- back
+- assertVisible: "Stack Level 1"
+- back
+- assertVisible: "Sample Home"

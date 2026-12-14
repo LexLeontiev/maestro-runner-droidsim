@@ -1,0 +1,16 @@
+appId: dev.maestrorunner.sample
+name: Long list scrollUntilVisible
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_list
+- assertVisible: "Item 1"
+- scrollUntilVisible:
+    element: "Item 80"
+    direction: DOWN
+    timeout: 60000
+- assertVisible: "Item 80"
+- scroll
+- swipe:
+    direction: UP

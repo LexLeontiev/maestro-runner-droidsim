@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:id="@+id/legacy_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Legacy View Screen"
+        android:textSize="22sp" />
+
+    <EditText
+        android:id="@+id/legacy_input"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Legacy input"
+        android:inputType="text" />
+
+    <Button
+        android:id="@+id/legacy_button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Legacy Go" />
+
+    <TextView
+        android:id="@+id/legacy_result"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>

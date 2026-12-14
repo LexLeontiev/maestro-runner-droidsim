@@ -1,0 +1,5 @@
+# Opens a home-list screen by its testTag. Param: ${SCREEN_TAG}
+appId: dev.maestrorunner.sample
+---
+- tapOn:
+    id: ${SCREEN_TAG}

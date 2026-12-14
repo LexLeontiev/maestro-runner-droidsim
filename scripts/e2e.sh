@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Run the e2e flows against the sample app on droidsim or an emulator.
+# Usage: scripts/e2e.sh --target droidsim|emulator [--port N] [--device SERIAL]
+# Env: E2E_NO_TARGET_FLAG=1 omits --android-target; JAVA_HOME/ANDROID_HOME are
+# defaulted for the Gradle build. Bash 3 compatible.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TARGET=""
+PORT=5592
+DEVICE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target) TARGET="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    --device) DEVICE="$2"; shift 2 ;;
+    -h|--help) sed -n 2,6p "$0"; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+case "$TARGET" in
+  droidsim|emulator) ;;
+  *) echo "--target droidsim|emulator is required" >&2; exit 2 ;;
+esac
+
+export ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0
+APP_DIR="$ROOT/testapps/android"
+APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
+PKG="dev.maestrorunner.sample"
+
+if [ ! -f "$APK" ]; then
+  [ -n "${JAVA_HOME:-}" ] || JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+  export JAVA_HOME
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+  (cd "$APP_DIR" && ./gradlew :app:assembleDebug)
+fi
+
+(cd "$ROOT" && go build -o ./maestro-runner .)
+
+STARTED=0
+cleanup() {
+  if [ "$STARTED" = 1 ]; then
+    droidsim stop --port "$PORT" || true
+  fi
+}
+trap cleanup EXIT
+
+if [ "$TARGET" = droidsim ]; then
+  if [ -z "$DEVICE" ]; then
+    DEVICE="127.0.0.1:$PORT"
+    droidsim start --port "$PORT"
+    STARTED=1
+  fi
+else
+  if [ -z "$DEVICE" ]; then
+    DEVICE="$(adb devices | awk '/^emulator-[0-9]+[ \t]+device/ {print $1; exit}')"
+    [ -n "$DEVICE" ] || { echo "no running emulator found; pass --device" >&2; exit 2; }
+  fi
+fi
+
+adb -s "$DEVICE" install -r "$APK"
+
+TARGET_ARGS=""
+if [ "${E2E_NO_TARGET_FLAG:-0}" != 1 ]; then
+  TARGET_ARGS="--android-target $TARGET"
+fi
+
+# shellcheck disable=SC2086
+"$ROOT/maestro-runner" --device "$DEVICE" $TARGET_ARGS test "$ROOT/e2e/flows/"

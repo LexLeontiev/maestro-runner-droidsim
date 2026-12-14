@@ -1,0 +1,15 @@
+appId: dev.maestrorunner.sample
+name: AlertDialog OK and Cancel
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_dialog
+- tapOn: "Show Dialog"
+- assertVisible: "Confirm action"
+- tapOn: "OK"
+- assertVisible: "Result: OK"
+- tapOn: "Show Dialog"
+- tapOn: "Cancel"
+- assertVisible: "Result: Cancel"
+- assertNotVisible: "Confirm action"

@@ -1,0 +1,10 @@
+appId: dev.maestrorunner.sample
+name: Launch with clearState
+tags: [smoke]
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Sample Home"
+- assertVisible: "Basics"
+- assertVisible:
+    id: nav_form

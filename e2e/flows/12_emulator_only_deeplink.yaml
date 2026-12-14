@@ -1,0 +1,8 @@
+appId: dev.maestrorunner.sample
+name: Emulator-only deep link
+tags: [emulator-only]
+---
+- launchApp:
+    clearState: true
+- openLink: maestrosample://open
+- assertVisible: "Sample Home"

@@ -1,0 +1,18 @@
+appId: dev.maestrorunner.sample
+name: repeat while and retry
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_basics
+- repeat:
+    while:
+      notVisible: "Count: 5"
+    commands:
+      - tapOn: "Increment"
+- assertVisible: "Count: 5"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Reset"
+      - assertVisible: "Count: 0"
