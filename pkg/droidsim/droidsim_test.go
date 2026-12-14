@@ -32,9 +32,11 @@ func loadDump(t *testing.T, name string) *droidsim.ViewDump {
 	return d
 }
 
-func TestToUIAutomatorXMLParses(t *testing.T) {
-	d := loadDump(t, "dump_login.json")
-	xmlData, err := droidsim.ToUIAutomatorXML(d)
+// pageSource converts a fixture (captured from testapps/android) and parses
+// it with the uiautomator2 page-source parser.
+func pageSource(t *testing.T, name string) []*uia2.ParsedElement {
+	t.Helper()
+	xmlData, err := droidsim.ToUIAutomatorXML(loadDump(t, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,49 +44,107 @@ func TestToUIAutomatorXMLParses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParsePageSource: %v\n%s", err, xmlData)
 	}
-	byText := map[string]*uia2.ParsedElement{}
 	for _, e := range elems {
-		if e.Text != "" {
-			byText[e.Text] = e
-		}
-		if strings.Contains(e.ClassName, "ViewStub") || strings.Contains(e.ClassName, "EdgeToEdge") {
-			t.Errorf("invisible node %s was kept", e.ClassName)
+		if strings.Contains(e.ClassName, "ViewStub") {
+			t.Errorf("%s: invisible node %s was kept", name, e.ClassName)
 		}
 		if !e.Displayed {
-			t.Errorf("node %s not displayed", e.ClassName)
+			t.Errorf("%s: node %s not displayed", name, e.ClassName)
 		}
 	}
-	demo := byText["Demo mode"]
-	if demo == nil {
-		t.Fatal(`"Demo mode" not in the page source`)
+	return elems
+}
+
+func one(t *testing.T, elems []*uia2.ParsedElement, sel flow.Selector) *uia2.ParsedElement {
+	t.Helper()
+	got := uia2.FilterBySelector(elems, sel)
+	if len(got) != 1 {
+		t.Fatalf("%+v matched %d elements", sel, len(got))
 	}
-	if got := demo.Bounds; got.X != 466 || got.Y != 2109 || got.Width != 227 || got.Height != 49 {
-		t.Errorf("Demo mode bounds = %+v", got)
+	return got[0]
+}
+
+func TestFixtureHomeTestTagsAsIDs(t *testing.T) {
+	elems := pageSource(t, "dump_home.json")
+	one(t, elems, flow.Selector{Text: "Sample Home"})
+	nav := one(t, elems, flow.Selector{ID: "nav_form"})
+	if !nav.Clickable || nav.Bounds.Y != 306 || nav.Bounds.Height != 126 {
+		t.Errorf("nav_form = %+v", nav)
 	}
-	click := uia2.GetClickableElement(demo)
-	if !click.Clickable || click.Bounds.Y != 2060 {
-		t.Errorf("clickable parent of Demo mode = %+v", click)
+	// The button label is an unmerged child; a tap goes to the clickable parent.
+	label := one(t, elems, flow.Selector{Text: "Form"})
+	if click := uia2.GetClickableElement(label); click.ResourceID != "nav_form" {
+		t.Errorf("clickable parent of Form = %+v", click)
 	}
-	// "Sign in" sits in a disabled button: the text node inherits it.
-	if signIn := byText["Sign in"]; signIn == nil || signIn.Enabled {
-		t.Errorf("Sign in should be present and disabled: %+v", signIn)
+	if got := uia2.FilterBySelector(elems, flow.Selector{ID: "content"}); len(got) != 1 {
+		t.Errorf("android:id/content matched %d", len(got))
 	}
-	// Compose content description.
-	found := false
+}
+
+func TestFixtureFormCheckedAndFocus(t *testing.T) {
+	elems := pageSource(t, "dump_form.json")
+	if cb := one(t, elems, flow.Selector{ID: "agree_checkbox"}); !cb.Checked {
+		t.Errorf("agree_checkbox should be checked: %+v", cb)
+	}
+	if sw := one(t, elems, flow.Selector{ID: "notify_switch"}); sw.Checked {
+		t.Errorf("notify_switch should be unchecked: %+v", sw)
+	}
+	name := one(t, elems, flow.Selector{ID: "name_field"})
+	if name.Text != "Ada" || !name.Focused {
+		t.Errorf("name_field = %+v", name)
+	}
+	d := loadDump(t, "dump_form.json")
+	if n := d.FocusedNode(); n == nil || droidsim.Str(n.ID) != "name_field" {
+		t.Errorf("FocusedNode = %+v", n)
+	}
+	if !d.WindowsDrawn() {
+		t.Error("fixture window is drawn")
+	}
+}
+
+func TestFixtureListClippedToDisplay(t *testing.T) {
+	elems := pageSource(t, "dump_list.json")
+	one(t, elems, flow.Selector{ID: "long_list"})
+	one(t, elems, flow.Selector{Text: "Item 11"})
+	if got := uia2.FilterBySelector(elems, flow.Selector{Text: "Item 1"}); len(got) != 0 {
+		t.Errorf("Item 1 is scrolled off, matched %d", len(got))
+	}
 	for _, e := range elems {
-		if e.ContentDesc == "Show password" {
-			found = true
+		if e.Bounds.Y+e.Bounds.Height > 2400 {
+			t.Errorf("%q extends below the display: %+v", e.Text, e.Bounds)
 		}
 	}
-	if !found {
-		t.Error(`content-desc "Show password" missing`)
+}
+
+func TestFixtureDialogTopWindowFirst(t *testing.T) {
+	elems := pageSource(t, "dump_dialog.json")
+	var order []string
+	for _, e := range elems {
+		if e.Text == "Confirm action" || e.Text == "Dialog Screen" {
+			order = append(order, e.Text)
+		}
 	}
-	// Selector matching through the shared filters.
-	if got := uia2.FilterBySelector(elems, flow.Selector{Text: "BestGym"}); len(got) != 1 {
-		t.Errorf("text BestGym matched %d", len(got))
+	if strings.Join(order, "|") != "Confirm action|Dialog Screen" {
+		t.Errorf("order = %q, want the dialog window first", order)
 	}
-	if sc := uia2.FindLargestScrollable(elems); sc == nil || sc.Bounds.Height != 2060 {
-		t.Errorf("largest scrollable = %+v", sc)
+	ok := one(t, elems, flow.Selector{Text: "OK"})
+	if ok.Bounds.X < 172 || ok.Bounds.X > 907 || ok.Bounds.Y < 953 || ok.Bounds.Y > 1447 {
+		t.Errorf("OK is not inside the dialog frame: %+v", ok.Bounds)
+	}
+	if click := uia2.GetClickableElement(ok); !click.Clickable {
+		t.Errorf("OK has no clickable parent: %+v", click)
+	}
+}
+
+func TestFixtureLegacyHidesActivityBelow(t *testing.T) {
+	elems := pageSource(t, "dump_legacy.json")
+	in := one(t, elems, flow.Selector{ID: "legacy_input"})
+	if in.ResourceID != "dev.maestrorunner.sample:id/legacy_input" {
+		t.Errorf("legacy_input = %+v", in)
+	}
+	one(t, elems, flow.Selector{Text: "Legacy Go"})
+	if got := uia2.FilterBySelector(elems, flow.Selector{Text: "Sample Home"}); len(got) != 0 {
+		t.Errorf("the activity under LegacyActivity leaked into the source: %d", len(got))
 	}
 }
 
@@ -134,20 +194,6 @@ func TestToUIAutomatorXMLWindowsTopFirstAndIDs(t *testing.T) {
 	}
 }
 
-func TestFocusedNode(t *testing.T) {
-	d := loadDump(t, "dump_login.json")
-	if n := d.FocusedNode(); n != nil {
-		t.Errorf("nothing focused in fixture, got %+v", n)
-	}
-	d.Windows[0].Root.Children[0].Children[1].Focused = true
-	if n := d.FocusedNode(); n == nil {
-		t.Error("focused node not found")
-	}
-	if !d.WindowsDrawn() {
-		t.Error("fixture window is drawn")
-	}
-}
-
 // fakeServer answers control-socket commands like droidsim.
 type fakeServer struct {
 	path  string
@@ -194,7 +240,7 @@ func newFakeServer(t *testing.T, reply func(string) string) *fakeServer {
 func ok(payload string) string { return fmt.Sprintf("OK %d\n%s", len(payload), payload) }
 
 func TestClientCommands(t *testing.T) {
-	dump, _ := os.ReadFile(filepath.Join("testdata", "dump_login.json"))
+	dump, _ := os.ReadFile(filepath.Join("testdata", "dump_home.json"))
 	srv := newFakeServer(t, func(line string) string {
 		switch {
 		case line == "dump-views":
@@ -299,8 +345,12 @@ func TestInstanceFor(t *testing.T) {
 		t.Errorf("fallback → %q", got)
 	}
 	t.Setenv(droidsim.EnvInstance, "forced")
-	if got := droidsim.InstanceFor(sh, "127.0.0.1:5586"); got != "forced" {
+	if got := droidsim.InstanceFor(empty, "127.0.0.1:5586"); got != "forced" {
 		t.Errorf("env → %q", got)
+	}
+	// The device's own property wins over the env (two droidsims in parallel).
+	if got := droidsim.InstanceFor(sh, "127.0.0.1:5586"); got != "my-inst" {
+		t.Errorf("prop over env → %q", got)
 	}
 }
 
@@ -325,5 +375,55 @@ func TestLauncherActivity(t *testing.T) {
 	}
 	if _, err := droidsim.LauncherFromManifest([]byte("not xml")); err == nil {
 		t.Error("garbage manifest should error")
+	}
+}
+
+func TestRunningPackagesAndStaleSocket(t *testing.T) {
+	srv := newFakeServer(t, func(line string) string {
+		if line == "windows" {
+			return ok(`{"windows":[{"title":"a.b/a.b.Main","activity":"a.b/.Main"},{"title":"a.b/a.b.Main","activity":"a.b/.Main"}]}`)
+		}
+		return ok("")
+	})
+	c := droidsim.NewClientAt(srv.path)
+	ctx := context.Background()
+	if pkgs, err := c.RunningPackages(ctx); err != nil || strings.Join(pkgs, ",") != "a.b" {
+		t.Errorf("RunningPackages = %v %v", pkgs, err)
+	}
+	if !c.IsRunning(ctx, "a.b") || c.IsRunning(ctx, "c.d") {
+		t.Error("IsRunning should match the windows' package only")
+	}
+	if err := c.ForceStop(ctx, "c.d"); err != nil {
+		t.Fatal(err)
+	}
+	srv.mu.Lock()
+	for _, l := range srv.lines {
+		if strings.HasPrefix(l, "am force-stop") {
+			t.Errorf("force-stop of another package was sent: %q", l)
+		}
+	}
+	srv.mu.Unlock()
+
+	// A socket file nobody listens on (the app crashed hard) is not running.
+	dir, err := os.MkdirTemp("", "dss")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	p := filepath.Join(dir, "control.sock")
+	ln, err := net.Listen("unix", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln.(*net.UnixListener).SetUnlinkOnClose(false)
+	ln.Close()
+	stale := droidsim.NewClientAt(p)
+	if !stale.SocketExists() || stale.IsRunning(ctx, "a.b") {
+		t.Error("stale socket should exist on disk but not count as running")
+	}
+	wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := stale.WaitGone(wctx, 10*time.Millisecond); err != nil {
+		t.Errorf("WaitGone on a stale socket: %v", err)
 	}
 }

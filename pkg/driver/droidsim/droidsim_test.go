@@ -19,7 +19,7 @@ import (
 	"github.com/devicelab-dev/maestro-runner/pkg/uiautomator2"
 )
 
-// fakeSim is a control socket serving the login-screen fixture.
+// fakeSim is a control socket serving the sample app's home-screen fixture.
 type fakeSim struct {
 	path  string
 	mu    sync.Mutex
@@ -31,7 +31,7 @@ type fakeSim struct {
 
 func newFakeSim(t *testing.T) *fakeSim {
 	t.Helper()
-	dump, err := os.ReadFile(filepath.Join("..", "..", "droidsim", "testdata", "dump_login.json"))
+	dump, err := os.ReadFile(filepath.Join("..", "..", "droidsim", "testdata", "dump_home.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +71,10 @@ func (f *fakeSim) serve(c net.Conn, ln net.Listener) {
 		payload = string(f.dump)
 	case line == "display":
 		payload = `{"width":1080,"height":2400,"rotation":90,"densityDpi":420}`
+	case line == "windows":
+		payload = `{"windows":[{"title":"dev.maestrorunner.sample/dev.maestrorunner.sample.MainActivity","activity":"dev.maestrorunner.sample/.MainActivity"}]}`
+	case line == "ping":
+		payload = "pong"
 	case line == "night":
 		payload = "Night mode: no (configuration night=no)\n"
 	case line == "screenshot":
@@ -146,40 +150,44 @@ func TestFindElementOverDump(t *testing.T) {
 		}
 		return e
 	}
-	// Tier queries the driver builds for `tapOn: Demo mode`.
-	if find(`new UiSelector().text("Demo mode").clickable(true)`) != nil {
-		t.Error("the Demo mode text node is not clickable; its parent is")
+	// Tier queries the driver builds for `tapOn: Form`.
+	if find(`new UiSelector().text("Form").clickable(true)`) != nil {
+		t.Error("the Form label is not clickable; its button is")
 	}
-	e := find(`new UiSelector().text("Demo mode")`)
+	e := find(`new UiSelector().text("Form")`)
 	if e == nil {
-		t.Fatal("Demo mode not found")
+		t.Fatal("Form not found")
 	}
-	if txt, _ := e.Text(); txt != "Demo mode" {
+	if txt, _ := e.Text(); txt != "Form" {
 		t.Errorf("text = %q", txt)
 	}
-	if r, _ := e.Rect(); r.Y != 2109 {
+	if r, _ := e.Rect(); r.Y != 342 {
 		t.Errorf("rect = %+v", r)
 	}
-	for _, re := range core.UiSelectorTextTiers("bestgym", false) {
+	for _, re := range core.UiSelectorTextTiers("sample home", false) {
 		for _, body := range re {
 			if strings.HasPrefix(body, ".textMatches") && find(`new UiSelector()`+body) == nil {
-				t.Errorf("case-insensitive %s missed BestGym", body)
+				t.Errorf("case-insensitive %s missed Sample Home", body)
 			}
 		}
 	}
-	if find(`new UiSelector().text("Sign in").enabled(true)`) != nil {
-		t.Error("Sign in is disabled")
+	// Compose testTag (testTagsAsResourceId) is the resource-id.
+	if find(`new UiSelector().resourceId("nav_form").clickable(true)`) == nil {
+		t.Error("testTag nav_form not found as a resource id")
 	}
-	if find(`new UiSelector().description("Show password")`) == nil {
-		t.Error("content-desc not found")
+	if find(`new UiSelector().resourceIdMatches("(?ims)(?:.*/)?(?:nav_list)")`) == nil {
+		t.Error("resourceIdMatches nav_list missed")
+	}
+	if find(`new UiSelector().text("Form").enabled(false)`) != nil {
+		t.Error("Form is enabled")
 	}
 	if _, err := c.FindElement(uiautomator2.StrategyClassName, "div"); !IsUnsupported(err) {
 		t.Errorf("CSS find: %v", err)
 	}
 	// Several queries share one dump; asking one again reads a new one.
 	before := f.dumps
-	find(`new UiSelector().text("BestGym")`)
-	find(`new UiSelector().text("BestGym")`)
+	find(`new UiSelector().text("Sample Home")`)
+	find(`new UiSelector().text("Sample Home")`)
 	if got := f.dumps - before; got != 1 {
 		t.Errorf("repeat query read %d dumps, want 1", got)
 	}
@@ -189,7 +197,7 @@ func TestFindElementOverDump(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := f.sent()
-	if last := sent[len(sent)-1]; last != "input tap 579 2133" {
+	if last := sent[len(sent)-1]; last != "input tap 540 368" {
 		t.Errorf("click sent %q", last)
 	}
 	if c.snap != nil {
@@ -200,11 +208,11 @@ func TestFindElementOverDump(t *testing.T) {
 func TestDriverAssertAndTapOnDump(t *testing.T) {
 	c, f, raw := newTestClient(t)
 	drv := uia2New(c, raw)
-	res := drv.Execute(&flow.AssertVisibleStep{Selector: flow.Selector{Text: "Forgot password"}})
+	res := drv.Execute(&flow.AssertVisibleStep{Selector: flow.Selector{Text: "Sample Home"}})
 	if !res.Success {
 		t.Fatalf("assertVisible: %s %v", res.Message, res.Error)
 	}
-	res = drv.Execute(&flow.TapOnStep{Selector: flow.Selector{Text: "Demo mode"}})
+	res = drv.Execute(&flow.TapOnStep{Selector: flow.Selector{Text: "Form"}})
 	if !res.Success {
 		t.Fatalf("tapOn: %s %v", res.Message, res.Error)
 	}
@@ -233,8 +241,12 @@ func TestShellShim(t *testing.T) {
 		}
 		return out
 	}
-	if out := must("pidof a.b || true"); out == "" {
-		t.Error("pidof with the socket up should report a pid")
+	const app = "dev.maestrorunner.sample"
+	if out := must("pidof " + app + " || true"); out == "" {
+		t.Error("pidof of the running app should report a pid")
+	}
+	if out := must("pidof other.app || true"); out != "" {
+		t.Errorf("pidof of another app = %q", out)
 	}
 	if out := must("dumpsys window InputMethod"); !strings.Contains(out, "mInputShown=false") {
 		t.Errorf("InputMethod = %q", out)
@@ -253,6 +265,11 @@ func TestShellShim(t *testing.T) {
 	must("cmd uimode night yes")
 	must("wm size")
 	must("am start-activity -W -n a.b/.Main")
+	deep := `am start -a android.intent.action.VIEW -d 'myapp://x?a=1&b=2'`
+	must(deep)
+	if raw.cmds[len(raw.cmds)-1] != deep {
+		t.Errorf("deep link reached adb as %q", raw.cmds[len(raw.cmds)-1])
+	}
 	for _, cmd := range []string{
 		"cmd statusbar expand-notifications",
 		"cmd connectivity airplane-mode enable",
@@ -264,27 +281,37 @@ func TestShellShim(t *testing.T) {
 			t.Errorf("%s: want unsupported, got %v", cmd, err)
 		}
 	}
-	if out := must("dumpsys activity activities | grep -cE 'x'; dumpsys window windows | grep -cE 'y'; true"); strings.Fields(out)[0] != "1" || len(strings.Fields(out)) != 2 {
+	check := `dumpsys activity activities | grep -cE 'Hist .* u[0-9]+ dev\.maestrorunner\.sample/'; dumpsys window windows | grep -cE 'y'; true`
+	if out := must(check); strings.Fields(out)[0] != "1" || len(strings.Fields(out)) != 2 {
 		t.Errorf("clear check = %q", out)
 	}
-	must("pm clear a.b") // stops via the socket first
-	if out := must("pidof a.b || true"); out != "" {
+	if out := must(`dumpsys activity activities | grep -cE 'other\.app/'; true`); out != "0\n" {
+		t.Errorf("clear check of another app = %q", out)
+	}
+	// Stopping or clearing another app leaves the running one alone.
+	must("am force-stop other.app")
+	must("pm clear other.app")
+	if strings.Contains(strings.Join(f.sent(), "\n"), "am force-stop other.app") {
+		t.Error("force-stop of a package that is not running reached the socket")
+	}
+	must("pm clear " + app) // stops via the socket first
+	if out := must("pidof " + app + " || true"); out != "" {
 		t.Errorf("pidof after stop = %q", out)
 	}
-	if out := must("dumpsys activity activities | grep -cE 'x'; true"); out != "0\n" {
+	if out := must(check); strings.Fields(out)[0] != "0" {
 		t.Errorf("clear check after stop = %q", out)
 	}
-	must("am force-stop a.b") // nothing running: fine
+	must("am force-stop " + app) // nothing running: fine
 
 	got := strings.Join(f.sent(), "\n")
 	for _, want := range []string{"input swipe 1 2 3 4 300", "input key 66", `input text "a b"`, "rotate 270",
-		"location set 52.1 21.5", "night yes", "am force-stop a.b"} {
+		"location set 52.1 21.5", "night yes", "am force-stop " + app} {
 		if !strings.Contains(got, want) {
 			t.Errorf("socket did not get %q:\n%s", want, got)
 		}
 	}
 	rawGot := strings.Join(raw.cmds, "\n")
-	for _, want := range []string{"wm size", "am start -W -n a.b/.Main", "pm clear a.b"} {
+	for _, want := range []string{"wm size", "am start -W -n a.b/.Main", "pm clear " + app, "pm clear other.app"} {
 		if !strings.Contains(rawGot, want) {
 			t.Errorf("adb did not get %q:\n%s", want, rawGot)
 		}
@@ -342,4 +369,37 @@ func uia2New(c *Client, raw *rawShell) *uia2driver.Driver {
 	d := uia2driver.New(c, info, NewShell(raw, c))
 	d.SetFindTimeout(2000)
 	return d
+}
+
+func TestInputTextDecoding(t *testing.T) {
+	for in, want := range map[string]string{
+		`input text 'a  b'`:       "a  b",
+		`input text hello%sworld`: "hello world",
+		`input text a\ b\\c`:      `a b\c`,
+		`input text "x\y"`:        `x\y`,
+	} {
+		if got := inputText(in); got != want {
+			t.Errorf("%s -> %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestClipAndTextAtResizedField(t *testing.T) {
+	r := clip(uiautomator2.ElementRect{X: 0, Y: 2300, Width: 100, Height: 300}, 1080, 2400)
+	if r.Y != 2300 || r.Height != 100 {
+		t.Errorf("clip = %+v", r)
+	}
+	if x, y := center(r); x != 50 || y != 2350 {
+		t.Errorf("centre = %d,%d", x, y)
+	}
+	c, _, _ := newTestClient(t)
+	// The Basics button is 42,159-1038,285; a field that moved a little is
+	// still found by most of its area.
+	got, err := c.textAt(uiautomator2.ElementRect{X: 485, Y: 195, Width: 111, Height: 60}, "android.widget.TextView")
+	if err != nil || got != "Basics" {
+		t.Errorf("textAt resized = %q %v", got, err)
+	}
+	if _, err := c.textAt(uiautomator2.ElementRect{X: 0, Y: 2000, Width: 10, Height: 10}, "android.widget.TextView"); err == nil {
+		t.Error("textAt of nothing should fail")
+	}
 }

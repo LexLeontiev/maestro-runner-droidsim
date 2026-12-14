@@ -44,11 +44,21 @@ type Shell interface {
 
 // IsDroidsim reports whether the device behind sh is a droidsim instance.
 func IsDroidsim(sh Shell) bool {
+	is, _ := CheckDroidsim(sh)
+	return is
+}
+
+// CheckDroidsim is IsDroidsim that reports a failed getprop, so callers
+// cache only a definite answer.
+func CheckDroidsim(sh Shell) (bool, error) {
 	if sh == nil {
-		return false
+		return false, nil
 	}
 	out, err := sh.Shell("getprop " + PropKey)
-	return err == nil && strings.TrimSpace(out) == "1"
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) == "1", nil
 }
 
 // InstanceForSerial returns the droidsim instance name for an adb serial,
@@ -320,9 +330,12 @@ func (c *Client) Rotate(ctx context.Context, deg int) error {
 	return err
 }
 
-// ForceStop stops the app with the given package. A missing socket means
-// nothing runs, which is success.
+// ForceStop stops the app with the given package. Nothing running (no
+// socket, a stale one, or another app) is success.
 func (c *Client) ForceStop(ctx context.Context, pkg string) error {
+	if !c.IsRunning(ctx, pkg) {
+		return nil
+	}
 	_, err := c.Cmd(ctx, "am force-stop "+pkg)
 	if errors.Is(err, ErrNotRunning) {
 		return nil
@@ -330,10 +343,11 @@ func (c *Client) ForceStop(ctx context.Context, pkg string) error {
 	return err
 }
 
-// WaitGone waits until the control socket disappears (the app exited).
+// WaitGone waits until the app exited: the control socket is gone, or it is
+// stale (left behind by a hard crash, so connecting is refused).
 func (c *Client) WaitGone(ctx context.Context, interval time.Duration) error {
 	for {
-		if !c.SocketExists() {
+		if !c.alive(ctx) {
 			return nil
 		}
 		select {
@@ -342,6 +356,73 @@ func (c *Client) WaitGone(ctx context.Context, interval time.Duration) error {
 		case <-time.After(interval):
 		}
 	}
+}
+
+// alive reports whether the socket exists and accepts a connection. Errors
+// other than "not running" count as alive: the app may just be busy.
+func (c *Client) alive(ctx context.Context) bool {
+	if !c.SocketExists() {
+		return false
+	}
+	pctx, cancel := context.WithTimeout(ctx, c.DialTimeout)
+	defer cancel()
+	_, err := c.Cmd(pctx, "ping")
+	return !errors.Is(err, ErrNotRunning)
+}
+
+// RunningPackages returns the packages of the app's windows (one app runs per
+// instance; an app with no window open yields none). Nothing running, or a
+// stale socket, returns nil and ErrNotRunning.
+func (c *Client) RunningPackages(ctx context.Context) ([]string, error) {
+	data, err := c.Cmd(ctx, "windows")
+	if err != nil {
+		return nil, err
+	}
+	var w struct {
+		Windows []struct {
+			Title    string `json:"title"`
+			Activity string `json:"activity"`
+		} `json:"windows"`
+	}
+	if err := json.Unmarshal(data, &w); err != nil {
+		return nil, fmt.Errorf("droidsim: windows: %w", err)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, win := range w.Windows {
+		name := win.Activity
+		if name == "" {
+			name = win.Title
+		}
+		i := strings.Index(name, "/")
+		if i <= 0 || seen[name[:i]] {
+			continue
+		}
+		seen[name[:i]] = true
+		out = append(out, name[:i])
+	}
+	return out, nil
+}
+
+// IsRunning reports whether pkg runs on the instance. When the app runs but
+// shows no window its package is unknown, and any pkg counts as running.
+func (c *Client) IsRunning(ctx context.Context, pkg string) bool {
+	if !c.SocketExists() {
+		return false
+	}
+	pkgs, err := c.RunningPackages(ctx)
+	if errors.Is(err, ErrNotRunning) {
+		return false
+	}
+	if err != nil || len(pkgs) == 0 || pkg == "" {
+		return true
+	}
+	for _, p := range pkgs {
+		if p == pkg {
+			return true
+		}
+	}
+	return false
 }
 
 // SetLocation sets the fake LocationManager fix.

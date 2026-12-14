@@ -1,0 +1,743 @@
+{
+  "display": {
+    "width": 1080,
+    "height": 2400,
+    "densityDpi": 420,
+    "rotation": 0
+  },
+  "windows": [
+    {
+      "name": "dev.maestrorunner.sample\/dev.maestrorunner.sample.MainActivity\/android.view.ViewRootImpl@911f780",
+      "title": "dev.maestrorunner.sample\/dev.maestrorunner.sample.MainActivity",
+      "type": 1,
+      "frame": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "relayouts": 1,
+      "drawsFinished": 1,
+      "focused": false,
+      "hasWindowFocus": false,
+      "inTouchMode": true,
+      "config": {
+        "screenWidthDp": 411,
+        "screenHeightDp": 914,
+        "smallestScreenWidthDp": 411,
+        "orientation": "portrait",
+        "densityDpi": 420,
+        "seq": 1,
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ]
+      },
+      "appDisplay": {
+        "width": 1080,
+        "height": 2400,
+        "rotation": 0
+      },
+      "systemBarInsets": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "contentArea": [
+        0,
+        0,
+        1080,
+        2400
+      ],
+      "root": {
+        "class": "com.android.internal.policy.DecorView",
+        "id": null,
+        "resourceId": null,
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "visibility": "VISIBLE",
+        "shown": true,
+        "focused": false,
+        "hasFocus": false,
+        "hasWindowFocus": false,
+        "focusable": false,
+        "enabled": true,
+        "clickable": false,
+        "children": [
+          {
+            "class": "android.widget.LinearLayout",
+            "id": null,
+            "resourceId": null,
+            "bounds": [
+              0,
+              0,
+              1080,
+              2400
+            ],
+            "visibility": "VISIBLE",
+            "shown": true,
+            "focused": false,
+            "hasFocus": false,
+            "hasWindowFocus": false,
+            "focusable": false,
+            "enabled": true,
+            "clickable": false,
+            "children": [
+              {
+                "class": "android.view.ViewStub",
+                "id": "action_mode_bar_stub",
+                "resourceId": "android:id\/action_mode_bar_stub",
+                "bounds": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "visibility": "GONE",
+                "shown": false,
+                "focused": false,
+                "hasFocus": false,
+                "hasWindowFocus": false,
+                "focusable": false,
+                "enabled": true,
+                "clickable": false
+              },
+              {
+                "class": "android.widget.FrameLayout",
+                "id": "content",
+                "resourceId": "android:id\/content",
+                "bounds": [
+                  0,
+                  0,
+                  1080,
+                  2400
+                ],
+                "visibility": "VISIBLE",
+                "shown": true,
+                "focused": false,
+                "hasFocus": false,
+                "hasWindowFocus": false,
+                "focusable": false,
+                "enabled": true,
+                "clickable": false,
+                "children": [
+                  {
+                    "class": "androidx.compose.ui.platform.ComposeView",
+                    "id": null,
+                    "resourceId": null,
+                    "bounds": [
+                      0,
+                      0,
+                      1080,
+                      2400
+                    ],
+                    "visibility": "VISIBLE",
+                    "shown": true,
+                    "focused": false,
+                    "hasFocus": false,
+                    "hasWindowFocus": false,
+                    "focusable": false,
+                    "enabled": true,
+                    "clickable": false,
+                    "children": [
+                      {
+                        "class": "androidx.compose.ui.platform.AndroidComposeView",
+                        "id": null,
+                        "resourceId": null,
+                        "bounds": [
+                          0,
+                          0,
+                          1080,
+                          2400
+                        ],
+                        "visibility": "VISIBLE",
+                        "shown": true,
+                        "focused": false,
+                        "hasFocus": false,
+                        "hasWindowFocus": false,
+                        "focusable": true,
+                        "enabled": true,
+                        "clickable": false,
+                        "children": [
+                          {
+                            "class": "android.view.View",
+                            "id": null,
+                            "resourceId": null,
+                            "bounds": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "visibility": "VISIBLE",
+                            "shown": true,
+                            "focused": false,
+                            "hasFocus": false,
+                            "hasWindowFocus": false,
+                            "focusable": false,
+                            "enabled": true,
+                            "clickable": false
+                          },
+                          {
+                            "class": "androidx.compose.ui.platform.AndroidViewsHandler",
+                            "id": null,
+                            "resourceId": null,
+                            "bounds": [
+                              0,
+                              0,
+                              1080,
+                              2400
+                            ],
+                            "visibility": "VISIBLE",
+                            "shown": true,
+                            "focused": false,
+                            "hasFocus": false,
+                            "hasWindowFocus": false,
+                            "focusable": false,
+                            "enabled": true,
+                            "clickable": false,
+                            "children": []
+                          },
+                          {
+                            "class": "androidx.compose.material.ripple.RippleContainer",
+                            "id": null,
+                            "resourceId": null,
+                            "bounds": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "visibility": "VISIBLE",
+                            "shown": true,
+                            "focused": false,
+                            "hasFocus": false,
+                            "hasWindowFocus": false,
+                            "focusable": false,
+                            "enabled": true,
+                            "clickable": false,
+                            "children": [
+                              {
+                                "class": "androidx.compose.material.ripple.RippleHostView",
+                                "id": null,
+                                "resourceId": null,
+                                "bounds": [
+                                  0,
+                                  0,
+                                  329,
+                                  105
+                                ],
+                                "visibility": "VISIBLE",
+                                "shown": true,
+                                "focused": false,
+                                "hasFocus": false,
+                                "hasWindowFocus": false,
+                                "focusable": false,
+                                "enabled": true,
+                                "clickable": false
+                              }
+                            ]
+                          },
+                          {
+                            "virtual": true,
+                            "virtualId": 2,
+                            "class": "android.view.View",
+                            "id": null,
+                            "bounds": [
+                              0,
+                              0,
+                              1080,
+                              2400
+                            ],
+                            "shown": true,
+                            "clickable": false,
+                            "enabled": true,
+                            "focused": false,
+                            "children": [
+                              {
+                                "virtual": true,
+                                "virtualId": 92,
+                                "class": "android.widget.TextView",
+                                "id": null,
+                                "bounds": [
+                                  42,
+                                  42,
+                                  491,
+                                  137
+                                ],
+                                "shown": true,
+                                "text": "Dialog Screen",
+                                "clickable": false,
+                                "enabled": true,
+                                "focused": false
+                              },
+                              {
+                                "virtual": true,
+                                "virtualId": 93,
+                                "class": "android.view.View",
+                                "id": "show_dialog",
+                                "bounds": [
+                                  42,
+                                  138,
+                                  371,
+                                  264
+                                ],
+                                "shown": true,
+                                "clickable": true,
+                                "enabled": true,
+                                "focused": false,
+                                "children": [
+                                  {
+                                    "virtual": true,
+                                    "virtualId": 95,
+                                    "class": "android.widget.TextView",
+                                    "id": null,
+                                    "bounds": [
+                                      105,
+                                      174,
+                                      308,
+                                      227
+                                    ],
+                                    "shown": true,
+                                    "text": "Show Dialog",
+                                    "clickable": false,
+                                    "enabled": true,
+                                    "focused": false
+                                  },
+                                  {
+                                    "virtual": true,
+                                    "virtualId": 1000000093,
+                                    "class": "android.widget.Button",
+                                    "id": null,
+                                    "bounds": [
+                                      42,
+                                      148,
+                                      371,
+                                      253
+                                    ],
+                                    "shown": true,
+                                    "clickable": false,
+                                    "enabled": true,
+                                    "focused": false
+                                  }
+                                ]
+                              },
+                              {
+                                "virtual": true,
+                                "virtualId": 96,
+                                "class": "android.widget.TextView",
+                                "id": "dialog_result",
+                                "bounds": [
+                                  42,
+                                  263,
+                                  223,
+                                  326
+                                ],
+                                "shown": true,
+                                "text": "No result",
+                                "clickable": false,
+                                "enabled": true,
+                                "focused": false
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "dev.maestrorunner.sample\/dev.maestrorunner.sample.MainActivity\/android.view.ViewRootImpl@f237881",
+      "title": "dev.maestrorunner.sample\/dev.maestrorunner.sample.MainActivity",
+      "type": 2,
+      "frame": [
+        172,
+        953,
+        907,
+        1447
+      ],
+      "relayouts": 2,
+      "drawsFinished": 1,
+      "focused": true,
+      "hasWindowFocus": true,
+      "inTouchMode": true,
+      "config": {
+        "screenWidthDp": 411,
+        "screenHeightDp": 914,
+        "smallestScreenWidthDp": 411,
+        "orientation": "portrait",
+        "densityDpi": 420,
+        "seq": 1,
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ]
+      },
+      "appDisplay": {
+        "width": 1080,
+        "height": 2400,
+        "rotation": 0
+      },
+      "systemBarInsets": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "contentArea": [
+        172,
+        953,
+        907,
+        1447
+      ],
+      "root": {
+        "class": "com.android.internal.policy.DecorView",
+        "id": null,
+        "resourceId": null,
+        "bounds": [
+          172,
+          953,
+          907,
+          1447
+        ],
+        "visibility": "VISIBLE",
+        "shown": true,
+        "focused": false,
+        "hasFocus": false,
+        "hasWindowFocus": true,
+        "focusable": false,
+        "enabled": true,
+        "clickable": false,
+        "children": [
+          {
+            "class": "android.widget.FrameLayout",
+            "id": null,
+            "resourceId": null,
+            "bounds": [
+              172,
+              953,
+              907,
+              1447
+            ],
+            "visibility": "VISIBLE",
+            "shown": true,
+            "focused": false,
+            "hasFocus": false,
+            "hasWindowFocus": true,
+            "focusable": false,
+            "enabled": true,
+            "clickable": false,
+            "children": [
+              {
+                "class": "android.widget.FrameLayout",
+                "id": "content",
+                "resourceId": "android:id\/content",
+                "bounds": [
+                  172,
+                  953,
+                  907,
+                  1447
+                ],
+                "visibility": "VISIBLE",
+                "shown": true,
+                "focused": false,
+                "hasFocus": false,
+                "hasWindowFocus": true,
+                "focusable": false,
+                "enabled": true,
+                "clickable": false,
+                "children": [
+                  {
+                    "class": "androidx.compose.ui.window.DialogLayout",
+                    "id": null,
+                    "resourceId": null,
+                    "bounds": [
+                      172,
+                      953,
+                      907,
+                      1447
+                    ],
+                    "visibility": "VISIBLE",
+                    "shown": true,
+                    "focused": false,
+                    "hasFocus": false,
+                    "hasWindowFocus": true,
+                    "focusable": false,
+                    "enabled": true,
+                    "clickable": false,
+                    "children": [
+                      {
+                        "class": "androidx.compose.ui.platform.AndroidComposeView",
+                        "id": null,
+                        "resourceId": null,
+                        "bounds": [
+                          172,
+                          953,
+                          907,
+                          1447
+                        ],
+                        "visibility": "VISIBLE",
+                        "shown": true,
+                        "focused": false,
+                        "hasFocus": false,
+                        "hasWindowFocus": true,
+                        "focusable": true,
+                        "enabled": true,
+                        "clickable": false,
+                        "children": [
+                          {
+                            "class": "android.view.View",
+                            "id": null,
+                            "resourceId": null,
+                            "bounds": [
+                              172,
+                              953,
+                              172,
+                              953
+                            ],
+                            "visibility": "VISIBLE",
+                            "shown": true,
+                            "focused": false,
+                            "hasFocus": false,
+                            "hasWindowFocus": true,
+                            "focusable": false,
+                            "enabled": true,
+                            "clickable": false
+                          },
+                          {
+                            "virtual": true,
+                            "virtualId": 98,
+                            "class": "android.view.View",
+                            "id": null,
+                            "bounds": [
+                              172,
+                              953,
+                              907,
+                              1447
+                            ],
+                            "shown": true,
+                            "clickable": false,
+                            "enabled": true,
+                            "focused": false,
+                            "children": [
+                              {
+                                "virtual": true,
+                                "virtualId": 99,
+                                "class": "android.view.View",
+                                "id": null,
+                                "bounds": [
+                                  172,
+                                  953,
+                                  907,
+                                  1447
+                                ],
+                                "shown": true,
+                                "clickable": false,
+                                "enabled": true,
+                                "focused": false,
+                                "children": [
+                                  {
+                                    "virtual": true,
+                                    "virtualId": 100,
+                                    "class": "android.view.View",
+                                    "id": null,
+                                    "bounds": [
+                                      172,
+                                      953,
+                                      907,
+                                      1447
+                                    ],
+                                    "shown": true,
+                                    "clickable": false,
+                                    "enabled": true,
+                                    "focused": false,
+                                    "children": [
+                                      {
+                                        "virtual": true,
+                                        "virtualId": 103,
+                                        "class": "android.widget.TextView",
+                                        "id": null,
+                                        "bounds": [
+                                          235,
+                                          1016,
+                                          648,
+                                          1100
+                                        ],
+                                        "shown": true,
+                                        "text": "Confirm action",
+                                        "clickable": false,
+                                        "enabled": true,
+                                        "focused": false
+                                      },
+                                      {
+                                        "virtual": true,
+                                        "virtualId": 105,
+                                        "class": "android.widget.TextView",
+                                        "id": null,
+                                        "bounds": [
+                                          235,
+                                          1142,
+                                          645,
+                                          1195
+                                        ],
+                                        "shown": true,
+                                        "text": "Do you want to proceed?",
+                                        "clickable": false,
+                                        "enabled": true,
+                                        "focused": false
+                                      },
+                                      {
+                                        "virtual": true,
+                                        "virtualId": 108,
+                                        "class": "android.view.View",
+                                        "id": null,
+                                        "bounds": [
+                                          494,
+                                          1259,
+                                          671,
+                                          1385
+                                        ],
+                                        "shown": true,
+                                        "clickable": true,
+                                        "enabled": true,
+                                        "focused": false,
+                                        "children": [
+                                          {
+                                            "virtual": true,
+                                            "virtualId": 110,
+                                            "class": "android.widget.TextView",
+                                            "id": null,
+                                            "bounds": [
+                                              526,
+                                              1295,
+                                              639,
+                                              1348
+                                            ],
+                                            "shown": true,
+                                            "text": "Cancel",
+                                            "clickable": false,
+                                            "enabled": true,
+                                            "focused": false
+                                          },
+                                          {
+                                            "virtual": true,
+                                            "virtualId": 1000000108,
+                                            "class": "android.widget.Button",
+                                            "id": null,
+                                            "bounds": [
+                                              494,
+                                              1269,
+                                              671,
+                                              1374
+                                            ],
+                                            "shown": true,
+                                            "clickable": false,
+                                            "enabled": true,
+                                            "focused": false
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "virtual": true,
+                                        "virtualId": 111,
+                                        "class": "android.view.View",
+                                        "id": null,
+                                        "bounds": [
+                                          692,
+                                          1259,
+                                          844,
+                                          1385
+                                        ],
+                                        "shown": true,
+                                        "clickable": true,
+                                        "enabled": true,
+                                        "focused": false,
+                                        "children": [
+                                          {
+                                            "virtual": true,
+                                            "virtualId": 113,
+                                            "class": "android.widget.TextView",
+                                            "id": null,
+                                            "bounds": [
+                                              743,
+                                              1295,
+                                              793,
+                                              1348
+                                            ],
+                                            "shown": true,
+                                            "text": "OK",
+                                            "clickable": false,
+                                            "enabled": true,
+                                            "focused": false
+                                          },
+                                          {
+                                            "virtual": true,
+                                            "virtualId": 1000000111,
+                                            "class": "android.widget.Button",
+                                            "id": null,
+                                            "bounds": [
+                                              692,
+                                              1269,
+                                              844,
+                                              1374
+                                            ],
+                                            "shown": true,
+                                            "clickable": false,
+                                            "enabled": true,
+                                            "focused": false
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "class": "android.view.ViewStub",
+                "id": "action_mode_bar_stub",
+                "resourceId": "android:id\/action_mode_bar_stub",
+                "bounds": [
+                  172,
+                  953,
+                  172,
+                  953
+                ],
+                "visibility": "GONE",
+                "shown": false,
+                "focused": false,
+                "hasFocus": false,
+                "hasWindowFocus": true,
+                "focusable": false,
+                "enabled": true,
+                "clickable": false
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

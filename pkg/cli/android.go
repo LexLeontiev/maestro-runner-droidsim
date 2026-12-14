@@ -105,6 +105,10 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 				"Socket: %s\n"+
 				"Hint: Wait for it to finish or use a different device", dev.Serial(), socketPath)
 		}
+	case droidsimDriverName:
+		if err := claimDroidsimInstance(dev); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	// 3. Install app if specified

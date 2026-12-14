@@ -42,9 +42,13 @@ type Client struct {
 	MinInterval   time.Duration
 	LaunchTimeout time.Duration
 
+	fetchMu   sync.Mutex // one dump in flight; never held with mu while waiting
 	mu        sync.Mutex
 	snap      *snapshot
+	gen       int // bumped by Invalidate; a dump read across a bump is not cached
 	lastFetch time.Time
+	dispW     int // display size of the last dump, for clipping
+	dispH     int
 	selectors map[string]*uiSelector
 	elements  map[string]uiautomator2.ElementRect
 	nextID    int
@@ -100,6 +104,7 @@ func (c *Client) cmd(line string) error {
 func (c *Client) Invalidate() {
 	c.mu.Lock()
 	c.snap = nil
+	c.gen++
 	c.mu.Unlock()
 }
 
@@ -108,23 +113,38 @@ func (c *Client) Invalidate() {
 // the caller is polling, so a new dump is read, no sooner than MinInterval
 // after the last.
 func (c *Client) snapshotFor(key string) (*snapshot, error) {
+	c.fetchMu.Lock()
+	defer c.fetchMu.Unlock()
+
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if s := c.snap; s != nil && time.Since(s.at) < c.CacheTTL && !s.asked[key] {
 		s.asked[key] = true
+		c.mu.Unlock()
 		return s, nil
 	}
-	if wait := c.MinInterval - time.Since(c.lastFetch); wait > 0 {
+	wait := c.MinInterval - time.Since(c.lastFetch)
+	c.mu.Unlock()
+	if wait > 0 {
 		time.Sleep(wait)
 	}
+
+	c.mu.Lock()
 	c.lastFetch = time.Now()
+	gen := c.gen
+	c.mu.Unlock()
 	s, err := c.fetch()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err != nil {
 		c.snap = nil
 		return nil, err
 	}
 	s.asked[key] = true
-	c.snap = s
+	c.dispW, c.dispH = s.dump.Display.Width, s.dump.Display.Height
+	if gen == c.gen {
+		c.snap = s
+	}
 	return s, nil
 }
 
@@ -255,6 +275,19 @@ func rectOf(b core.Bounds) uiautomator2.ElementRect {
 	return uiautomator2.ElementRect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
 }
 
+// clip limits r to a w x h display (no-op when the size is unknown).
+func clip(r uiautomator2.ElementRect, w, h int) uiautomator2.ElementRect {
+	if w <= 0 || h <= 0 {
+		return r
+	}
+	l, t := max(r.X, 0), max(r.Y, 0)
+	rr, b := min(r.X+r.Width, w), min(r.Y+r.Height, h)
+	if rr <= l || b <= t {
+		return r
+	}
+	return uiautomator2.ElementRect{X: l, Y: t, Width: rr - l, Height: b - t}
+}
+
 func center(r uiautomator2.ElementRect) (int, int) {
 	return r.X + r.Width/2, r.Y + r.Height/2
 }
@@ -262,9 +295,10 @@ func center(r uiautomator2.ElementRect) (int, int) {
 // newElement wraps a parsed element as a cached element whose actions go
 // through the socket.
 func (c *Client) newElement(e *uia2driver.ParsedElement) *uiautomator2.Element {
-	r := rectOf(e.Bounds)
 	class := e.ClassName
 	c.mu.Lock()
+	// Taps go to the centre of the on-screen part.
+	r := clip(rectOf(e.Bounds), c.dispW, c.dispH)
 	c.nextID++
 	id := "droidsim-" + strconv.Itoa(c.nextID)
 	if len(c.elements) > 4096 {
@@ -343,8 +377,10 @@ func (c *Client) clearFocused() error {
 	if err := c.cmd("input key DEL"); err != nil {
 		return err
 	}
-	// Some editors ignore select-all; delete around the cursor as well.
-	return c.cmd("input delete 100000 100000")
+	// Some editors ignore select-all; delete around the cursor as well. This
+	// is best effort: an ERR (no editor) leaves the DEL above as the result.
+	_ = c.cmd("input delete 100000 100000")
+	return nil
 }
 
 // textAt re-reads the text of the element at r.
@@ -354,22 +390,45 @@ func (c *Client) textAt(r uiautomator2.ElementRect, class string) (string, error
 	if err != nil {
 		return "", err
 	}
-	var fallback *uia2driver.ParsedElement
+	var fallback, moved *uia2driver.ParsedElement
+	best := 0
 	for _, e := range s.all {
-		if rectOf(e.Bounds) != r {
+		er := clip(rectOf(e.Bounds), s.dump.Display.Width, s.dump.Display.Height)
+		if er == r {
+			if e.ClassName == class {
+				return e.Text, nil
+			}
+			if fallback == nil {
+				fallback = e
+			}
 			continue
 		}
+		// A field that grew or shrank (wrapping text) keeps most of its area.
 		if e.ClassName == class {
-			return e.Text, nil
-		}
-		if fallback == nil {
-			fallback = e
+			if a := overlap(er, r); a > best {
+				best, moved = a, e
+			}
 		}
 	}
 	if fallback != nil {
 		return fallback.Text, nil
 	}
+	if moved != nil && best*2 >= min(area(r), area(rectOf(moved.Bounds))) {
+		return moved.Text, nil
+	}
 	return "", fmt.Errorf("droidsim: element at %+v is gone", r)
+}
+
+func area(r uiautomator2.ElementRect) int { return r.Width * r.Height }
+
+// overlap is the area two rects share.
+func overlap(a, b uiautomator2.ElementRect) int {
+	w := min(a.X+a.Width, b.X+b.Width) - max(a.X, b.X)
+	h := min(a.Y+a.Height, b.Y+b.Height) - max(a.Y, b.Y)
+	if w <= 0 || h <= 0 {
+		return 0
+	}
+	return w * h
 }
 
 func (c *Client) rectFor(id string) (uiautomator2.ElementRect, error) {

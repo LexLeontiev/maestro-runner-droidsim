@@ -5,7 +5,9 @@ import (
 	"strings"
 )
 
-// EnvInstance overrides the instance name (also set by --droidsim-instance).
+// EnvInstance names the instance when the device does not report one. The
+// device's own ro.droidsim.instance wins, so with several droidsims (e.g.
+// --parallel) each device still drives its own instance.
 const EnvInstance = "MAESTRO_DROIDSIM_INSTANCE"
 
 // instanceForSerial: MAESTRO_DROIDSIM_INSTANCE, else the wrapper convention
@@ -22,13 +24,10 @@ func instanceForSerial(serial string) string {
 }
 
 // InstanceFor resolves the instance name of the droidsim device behind sh:
-//  1. MAESTRO_DROIDSIM_INSTANCE (or --droidsim-instance, which sets it);
-//  2. the device's ro.droidsim.instance property (droidsim sets it);
+//  1. the device's ro.droidsim.instance property (droidsim sets it);
+//  2. MAESTRO_DROIDSIM_INSTANCE;
 //  3. the wrapper convention droidsim-<port> from the serial.
 func InstanceFor(sh Shell, serial string) string {
-	if v := strings.TrimSpace(os.Getenv(EnvInstance)); v != "" {
-		return v
-	}
 	if sh != nil {
 		if out, err := sh.Shell("getprop " + InstancePropKey); err == nil {
 			if v := strings.TrimSpace(out); v != "" && !strings.ContainsAny(v, " /\n") {

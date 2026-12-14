@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
@@ -26,9 +27,11 @@ type AndroidDevice struct {
 	driverLocalPort  int    // TCP port for DeviceLab Android Driver (Windows)
 	driverToken      string // per-start token the DeviceLab Android Driver requires
 
-	// droidsim is set once Info or IsDroidsim has asked the device: nil
-	// unknown, else whether it is a droidsim instance (see pkg/droidsim).
-	droidsim *bool
+	// droidsim is set once Info or IsDroidsim got an answer from the
+	// device: nil unknown, else whether it is a droidsim instance (see
+	// pkg/droidsim). A failed getprop is not cached.
+	droidsimMu sync.Mutex
+	droidsim   *bool
 }
 
 // DeviceInfo contains basic device information.
@@ -247,8 +250,13 @@ func (d *AndroidDevice) Screenshot() ([]byte, error) {
 // IsDroidsim reports whether the device is a droidsim instance, asking it
 // once.
 func (d *AndroidDevice) IsDroidsim() bool {
+	d.droidsimMu.Lock()
+	defer d.droidsimMu.Unlock()
 	if d.droidsim == nil {
-		is := droidsim.IsDroidsim(d)
+		is, err := droidsim.CheckDroidsim(d)
+		if err != nil {
+			return false
+		}
 		d.droidsim = &is
 	}
 	return *d.droidsim

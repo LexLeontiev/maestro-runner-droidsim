@@ -2,6 +2,7 @@ package droidsim
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -88,16 +89,16 @@ func (s *Shell) Shell(cmd string) (string, error) {
 		s.client.ForgetLauncher(pkg)
 		return s.raw.Shell(c)
 	case strings.HasPrefix(c, "pidof "):
-		// One app runs per instance, and the socket exists while it does.
-		if s.client.sock.SocketExists() {
+		// One app runs per instance; it is pkg when one of its windows is.
+		if s.running(arg(1)) {
 			return "1\n", nil
 		}
 		return "", nil
 	case strings.HasPrefix(c, "dumpsys activity activities |"):
 		// The clear waits (core/androidclear.go): count the app's screens and
-		// task as one per `grep -c` while the app runs.
+		// task as one per `grep -c` while that app runs.
 		n := 0
-		if s.client.sock.SocketExists() {
+		if s.runningIn(c) {
 			n = 1
 		}
 		count := strings.Count(c, "grep -c")
@@ -107,6 +108,8 @@ func (s *Shell) Shell(cmd string) (string, error) {
 	case strings.HasPrefix(c, "am start-activity "):
 		return s.raw.Shell("am start " + strings.TrimPrefix(c, "am start-activity "))
 	case strings.HasPrefix(c, "am start") && strings.Contains(c, "android.intent.action.VIEW"):
+		// adbd takes the single-quoted URL (core.ShellQuote) as one argument,
+		// `&` and `?` included; the socket's `am start` would keep the quotes.
 		m := reURL.FindStringSubmatch(c)
 		if m != nil {
 			u := strings.ToLower(m[1])
@@ -118,7 +121,7 @@ func (s *Shell) Shell(cmd string) (string, error) {
 
 	// Input goes through the socket.
 	case strings.HasPrefix(c, "input "):
-		return s.input(f)
+		return s.input(c, f)
 
 	// Keyboard: droidsim shows no soft keyboard.
 	case strings.HasPrefix(c, "dumpsys window InputMethod"):
@@ -196,11 +199,11 @@ func (s *Shell) Shell(cmd string) (string, error) {
 // running is success.
 func (s *Shell) stopApp(pkg string) error {
 	sock := s.client.sock
-	if !sock.SocketExists() {
-		return nil
-	}
 	cx, cancel := context.WithTimeout(context.Background(), s.StopTimeout)
 	defer cancel()
+	if !sock.IsRunning(cx, pkg) {
+		return nil
+	}
 	if err := sock.ForceStop(cx, pkg); err != nil {
 		return err
 	}
@@ -208,8 +211,39 @@ func (s *Shell) stopApp(pkg string) error {
 	return sock.WaitGone(cx, 20*time.Millisecond)
 }
 
+// running reports whether pkg is the app running on the instance.
+func (s *Shell) running(pkg string) bool {
+	cx, cancel := ctx()
+	defer cancel()
+	return s.client.sock.IsRunning(cx, pkg)
+}
+
+// runningIn reports whether the running app's package appears in cmd, as is
+// or regex-escaped (core.grepPackage). An app with no window counts.
+func (s *Shell) runningIn(cmd string) bool {
+	cx, cancel := ctx()
+	defer cancel()
+	sock := s.client.sock
+	if !sock.SocketExists() {
+		return false
+	}
+	pkgs, err := sock.RunningPackages(cx)
+	if errors.Is(err, droidsim.ErrNotRunning) {
+		return false
+	}
+	if err != nil || len(pkgs) == 0 {
+		return true
+	}
+	for _, p := range pkgs {
+		if strings.Contains(cmd, p) || strings.Contains(cmd, regexp.QuoteMeta(p)) {
+			return true
+		}
+	}
+	return false
+}
+
 // input maps `input tap|swipe|keyevent|text|draganddrop` to the socket.
-func (s *Shell) input(f []string) (string, error) {
+func (s *Shell) input(raw string, f []string) (string, error) {
 	if len(f) < 2 {
 		return "", fmt.Errorf("droidsim: bad input command")
 	}
@@ -230,14 +264,31 @@ func (s *Shell) input(f []string) (string, error) {
 		}
 		line = "input key " + strings.Join(keys, " ")
 	case "text":
-		text := unquote(strings.Join(f[2:], " "))
-		text = strings.ReplaceAll(text, "%s", " ")
-		text = strings.ReplaceAll(text, `\`, "")
-		return "", s.client.typeText(text)
+		return "", s.client.typeText(inputText(raw))
 	default:
 		return "", errUnsupported("input " + f[1])
 	}
 	return "", s.client.cmd(line)
+}
+
+// inputText decodes the argument of `input text ARG` as adb's input tool
+// gets it: one layer of shell quoting, `\X` escapes and %s for a space.
+// Spacing inside quotes is kept.
+func inputText(cmd string) string {
+	arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(cmd), "input text"))
+	if q := unquote(arg); q != arg {
+		arg = q
+	} else {
+		var b strings.Builder
+		for i := 0; i < len(arg); i++ {
+			if arg[i] == '\\' && i+1 < len(arg) {
+				i++
+			}
+			b.WriteByte(arg[i])
+		}
+		arg = b.String()
+	}
+	return strings.ReplaceAll(arg, "%s", " ")
 }
 
 // unquote strips one layer of shell single or double quotes.
