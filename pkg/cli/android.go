@@ -41,11 +41,13 @@ func useAndroidTCPForward(cfg *RunConfig) bool {
 // CreateAndroidDriver creates an Android driver based on cfg.Driver type.
 // Exported for library use.
 func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
-	driverType := strings.ToLower(cfg.Driver)
+	// DeviceLab is the default Android driver: on the TestHive suites it
+	// matched UIAutomator2 on pass rate and ran ~1.5-2x faster. Pass
+	// --driver uiautomator2 to use the older path. On droidsim the droidsim
+	// driver is the default (resolveDroidsimDriver, once the device is known).
+	requestedDriver := strings.ToLower(cfg.Driver)
+	driverType := requestedDriver
 	if driverType == "" {
-		// DeviceLab is the default Android driver: on the TestHive suites it
-		// matched UIAutomator2 on pass rate and ran ~1.5-2x faster. Pass
-		// --driver uiautomator2 to use the older path.
 		driverType = "devicelab"
 	}
 
@@ -80,6 +82,9 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 	logger.Info("Device info: %s %s, SDK %s, Serial %s, Emulator: %v",
 		info.Brand, info.Model, info.SDK, info.Serial, info.IsEmulator)
 	printSetupSuccess(fmt.Sprintf("Connected to %s %s (SDK %s)", info.Brand, info.Model, info.SDK))
+	if driverType, err = resolveDroidsimDriver(requestedDriver, driverType, info.IsDroidsim); err != nil {
+		return nil, nil, err
+	}
 
 	// 2. Check if device is already in use
 	// Do this BEFORE starting servers which would kill the other instance's server
@@ -106,6 +111,9 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 	if cfg.AppFile != "" && !cfg.NoAppInstall {
 		printSetupStep(fmt.Sprintf("Installing app: %s", cfg.AppFile))
 		logger.Info("Installing app: %s", cfg.AppFile)
+		if info.IsDroidsim {
+			stopDroidsimApp(dev, cfg.AppID)
+		}
 		if err := dev.Install(cfg.AppFile); err != nil {
 			logger.Error("App installation failed: %v", err)
 			return nil, nil, fmt.Errorf("install app: %w", err)
@@ -123,17 +131,20 @@ func CreateAndroidDriver(cfg *RunConfig) (core.Driver, func(), error) {
 		driver, cleanup, err = createUIAutomator2Driver(cfg, dev, info)
 	case "devicelab":
 		driver, cleanup, err = createDeviceLabDriver(cfg, dev, info)
+	case droidsimDriverName:
+		driver, cleanup, err = createDroidsimDriver(cfg, dev, info)
 	case "appium":
 		return createAppiumDriver(cfg)
 	default:
-		return nil, nil, fmt.Errorf("unsupported driver: %s (use uiautomator2, devicelab, or appium)", driverType)
+		return nil, nil, fmt.Errorf("unsupported driver: %s (use uiautomator2, devicelab, droidsim, or appium)", driverType)
 	}
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// 5. Wrap driver with Flutter VM Service fallback (lazy connection)
-	if !cfg.NoFlutterFallback {
+	// 5. Wrap driver with Flutter VM Service fallback (lazy connection). Not on
+	// droidsim: the fallback forwards a port to the app's VM service.
+	if !cfg.NoFlutterFallback && !info.IsDroidsim {
 		socketPath := fmt.Sprintf("/tmp/%s-flutter.sock", dev.Serial())
 		fw := flutter.Wrap(driver, nil, dev, cfg.AppID, socketPath)
 		driver = fw

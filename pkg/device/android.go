@@ -3,6 +3,7 @@ package device
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
+	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
 )
 
 // AndroidDevice manages an Android device connection via ADB.
@@ -23,6 +25,10 @@ type AndroidDevice struct {
 	driverSocketPath string // Unix socket path for DeviceLab Android Driver (Linux/Mac)
 	driverLocalPort  int    // TCP port for DeviceLab Android Driver (Windows)
 	driverToken      string // per-start token the DeviceLab Android Driver requires
+
+	// droidsim is set once Info or IsDroidsim has asked the device: nil
+	// unknown, else whether it is a droidsim instance (see pkg/droidsim).
+	droidsim *bool
 }
 
 // DeviceInfo contains basic device information.
@@ -32,6 +38,9 @@ type DeviceInfo struct {
 	SDK        string
 	Brand      string
 	IsEmulator bool
+	// IsDroidsim: the device is a droidsim (apksim) instance, driven through
+	// its control socket rather than an on-device server.
+	IsDroidsim bool
 }
 
 // New creates an AndroidDevice for the given serial.
@@ -226,7 +235,23 @@ func (d *AndroidDevice) Shell(cmd string) (string, error) {
 
 // Screenshot captures the physical display through ADB.
 func (d *AndroidDevice) Screenshot() ([]byte, error) {
+	if d.IsDroidsim() {
+		// screencap does not work on droidsim; its control socket does.
+		ctx, cancel := context.WithTimeout(context.Background(), droidsim.DefaultCmdTimeout)
+		defer cancel()
+		return droidsim.NewClient(droidsim.InstanceFor(d, d.serial)).Screenshot(ctx)
+	}
 	return d.adbOutput("exec-out", "screencap", "-p")
+}
+
+// IsDroidsim reports whether the device is a droidsim instance, asking it
+// once.
+func (d *AndroidDevice) IsDroidsim() bool {
+	if d.droidsim == nil {
+		is := droidsim.IsDroidsim(d)
+		d.droidsim = &is
+	}
+	return *d.droidsim
 }
 
 // Install installs an APK on the device.
@@ -452,6 +477,7 @@ func (d *AndroidDevice) Info() (DeviceInfo, error) {
 	// Check if emulator
 	chars, _ := d.Shell("getprop ro.kernel.qemu")
 	info.IsEmulator = strings.TrimSpace(chars) == "1"
+	info.IsDroidsim = d.IsDroidsim()
 
 	return info, nil
 }
