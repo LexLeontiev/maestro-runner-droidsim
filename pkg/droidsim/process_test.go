@@ -3,6 +3,7 @@ package droidsim
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,39 +14,71 @@ import (
 	"time"
 )
 
+// Fake process tree: the android CLI (root, own process group) runs apksim
+// adbd (same group), which runs the engine in a process group of its own.
+const (
+	pidRoot   = 4242
+	pidAdbd   = 4243
+	pidEngine = 4244
+)
+
 // fakeProc records what Start/Stop did instead of running anything.
 type fakeProc struct {
-	mu        sync.Mutex
-	spawned   []string
-	env       []string
-	adbCalls  []string
-	kills     []syscall.Signal
-	readyAt   int // getprop answers 1 from this call on (0 = never)
-	getprops  int
-	exitNow   bool // the spawned process exits at once
-	exited    chan struct{}
-	exitOnce  sync.Once
-	ignoreTER bool // SIGTERM does not stop it
+	mu         sync.Mutex
+	spawns     int
+	spawned    []string
+	env        []string
+	adbCalls   []string
+	signals    []string // "pid:SIGNAL"
+	readyAt    int      // getprop answers 1 from this call on (0 = never)
+	getprops   int
+	exitAt     int // the root exits at this getprop call (0 = never), leaving its children
+	live       map[int]bool
+	ignoreTERM map[int]bool
+	owners     []int // pids listening on the port (nil = adbd)
+	busy       bool  // something else listens on the port
+	exited     chan struct{}
+	exitOnce   sync.Once
+}
+
+var fakeChildren = map[int][]int{pidRoot: {pidAdbd}, pidAdbd: {pidEngine}}
+
+func (f *fakeProc) dieLocked(pid int) {
+	delete(f.live, pid)
+	if pid == pidRoot {
+		f.exitOnce.Do(func() { close(f.exited) })
+	}
+}
+
+func (f *fakeProc) alive(pid int) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.live[pid]
 }
 
 func (f *fakeProc) install(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	f.exited = make(chan struct{})
+	f.live = map[int]bool{}
+	if f.ignoreTERM == nil {
+		f.ignoreTERM = map[int]bool{}
+	}
 	old := deps
 	deps = procDeps{
 		spawn: func(name string, args, env []string, log io.Writer) (int, func() error, error) {
 			f.mu.Lock()
+			f.spawns++
 			f.spawned = append([]string{name}, args...)
 			f.env = env
-			f.mu.Unlock()
-			if f.exitNow {
-				_, _ = io.WriteString(log, "boom: no apksim pack\n")
-				f.exitOnce.Do(func() { close(f.exited) })
+			for _, pid := range []int{pidRoot, pidAdbd, pidEngine} {
+				f.live[pid] = true
 			}
-			return 4242, func() error {
+			f.mu.Unlock()
+			_, _ = io.WriteString(log, "boom: no apksim pack\n")
+			return pidRoot, func() error {
 				<-f.exited
-				if f.exitNow {
+				if f.exitAt > 0 {
 					return errors.New("exit status 1")
 				}
 				return nil
@@ -57,6 +90,9 @@ func (f *fakeProc) install(t *testing.T) string {
 			f.adbCalls = append(f.adbCalls, strings.Join(args, " "))
 			if len(args) >= 4 && args[2] == "shell" && args[3] == "getprop" {
 				f.getprops++
+				if f.exitAt > 0 && f.getprops >= f.exitAt {
+					f.dieLocked(pidRoot)
+				}
 				if f.readyAt > 0 && f.getprops >= f.readyAt {
 					return "1\n", nil
 				}
@@ -64,20 +100,83 @@ func (f *fakeProc) install(t *testing.T) string {
 			}
 			return "", nil
 		},
-		killTree: func(pid int, sig syscall.Signal) {
+		descendants: func(pid int) []int {
 			f.mu.Lock()
-			f.kills = append(f.kills, sig)
-			f.mu.Unlock()
-			if sig == syscall.SIGKILL || !f.ignoreTER {
-				f.exitOnce.Do(func() { close(f.exited) })
+			defer f.mu.Unlock()
+			var out []int
+			var walk func(int)
+			walk = func(p int) {
+				if !f.live[p] {
+					return // a dead parent's children are re-parented away
+				}
+				for _, c := range fakeChildren[p] {
+					if f.live[c] {
+						out = append(out, c)
+						walk(c)
+					}
+				}
 			}
+			walk(pid)
+			return out
+		},
+		signal: func(pid int, sig syscall.Signal) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			targets := []int{pid}
+			if pid < 0 {
+				targets = []int{pidRoot, pidAdbd} // the root's group; the engine has its own
+			}
+			name := map[syscall.Signal]string{syscall.SIGTERM: "TERM", syscall.SIGKILL: "KILL"}[sig]
+			f.signals = append(f.signals, fmt.Sprintf("%d:%s", pid, name))
+			for _, p := range targets {
+				if !f.live[p] {
+					continue
+				}
+				if sig == syscall.SIGKILL || !f.ignoreTERM[p] {
+					f.dieLocked(p)
+				}
+			}
+			return nil
+		},
+		alive: f.alive,
+		portBusy: func(int) bool {
+			return f.busy
+		},
+		portOwners: func(int) ([]int, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.owners != nil {
+				return f.owners, nil
+			}
+			return []int{pidAdbd}, nil
 		},
 		home:      func() (string, error) { return home, nil },
 		poll:      time.Millisecond,
+		track:     time.Millisecond,
 		stopGrace: 20 * time.Millisecond,
 	}
 	t.Cleanup(func() { deps = old })
 	return home
+}
+
+func (f *fakeProc) noneLive(t *testing.T) {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.live) != 0 {
+		t.Errorf("processes left running: %v (signals %v)", f.live, f.signals)
+	}
+}
+
+func (f *fakeProc) sent(s string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, x := range f.signals {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 func TestStartWaitsForGetpropAndStopKillsTree(t *testing.T) {
@@ -121,8 +220,14 @@ func TestStartWaitsForGetpropAndStopKillsTree(t *testing.T) {
 	if err := p.Stop(); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if len(f.kills) != 1 || f.kills[0] != syscall.SIGTERM {
-		t.Errorf("kills = %v, want [SIGTERM]", f.kills)
+	f.noneLive(t)
+	for _, s := range []string{"-4242:TERM", "4243:TERM", "4244:TERM"} {
+		if !f.sent(s) {
+			t.Errorf("%s not sent: %v", s, f.signals)
+		}
+	}
+	if f.sent("4244:KILL") {
+		t.Errorf("SIGKILL sent though SIGTERM worked: %v", f.signals)
 	}
 	if !strings.Contains(strings.Join(f.adbCalls, "|"), "disconnect 127.0.0.1:5588") {
 		t.Errorf("no adb disconnect in %v", f.adbCalls)
@@ -131,11 +236,46 @@ func TestStartWaitsForGetpropAndStopKillsTree(t *testing.T) {
 		t.Errorf("pidfile left behind: %v", err)
 	}
 	// Idempotent.
+	n := len(f.signals)
 	if err := p.Stop(); err != nil {
 		t.Errorf("second Stop: %v", err)
 	}
-	if len(f.kills) != 1 {
-		t.Errorf("second Stop signalled again: %v", f.kills)
+	if len(f.signals) != n {
+		t.Errorf("second Stop signalled again: %v", f.signals)
+	}
+}
+
+// The root dies on SIGTERM but the engine (own process group, re-parented
+// once the root is gone) ignores it: it must still get SIGKILL.
+func TestStopKillsEngineThatOutlivesRoot(t *testing.T) {
+	f := &fakeProc{readyAt: 1, ignoreTERM: map[int]bool{pidEngine: true}}
+	f.install(t)
+	p, err := Start(context.Background(), 5588, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	f.noneLive(t)
+	if !f.sent("4244:KILL") {
+		t.Errorf("engine not SIGKILLed: %v", f.signals)
+	}
+}
+
+func TestStopEscalatesToSIGKILL(t *testing.T) {
+	f := &fakeProc{readyAt: 1, ignoreTERM: map[int]bool{pidRoot: true}}
+	f.install(t)
+	p, err := Start(context.Background(), 5596, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	f.noneLive(t)
+	if !f.sent("4242:KILL") {
+		t.Errorf("root not SIGKILLed: %v", f.signals)
 	}
 }
 
@@ -162,13 +302,16 @@ func TestStartKeepsExistingWebviewCommandLine(t *testing.T) {
 	}
 }
 
-func TestStartProcessExitsEarly(t *testing.T) {
-	f := &fakeProc{exitNow: true}
+// The root exits before the device answers; adbd and the engine it left
+// behind must not leak.
+func TestStartProcessExitsEarlyKillsLeftovers(t *testing.T) {
+	f := &fakeProc{exitAt: 1}
 	f.install(t)
 	_, err := Start(context.Background(), 5592, "")
 	if err == nil || !strings.Contains(err.Error(), "exited before it was ready") || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("err = %v", err)
 	}
+	f.noneLive(t)
 }
 
 func TestStartTimeoutStopsProcess(t *testing.T) {
@@ -180,23 +323,131 @@ func TestStartTimeoutStopsProcess(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not ready") {
 		t.Fatalf("err = %v", err)
 	}
-	if len(f.kills) == 0 {
-		t.Error("timed-out process was not killed")
+	f.noneLive(t)
+}
+
+// Stopping the process from onSpawn's side (a signal handler) while Start
+// waits ends Start with an error and leaves nothing running.
+func TestStopDuringStart(t *testing.T) {
+	f := &fakeProc{} // never ready
+	f.install(t)
+	_, err := StartNotify(context.Background(), 5594, "", func(p *Process) {
+		go func() { _ = p.Stop() }()
+	})
+	if err == nil {
+		t.Fatal("Start succeeded after Stop")
+	}
+	f.noneLive(t)
+}
+
+// Many runs racing for one port: exactly one gets it, the others get
+// ErrPortBusy without touching its log or pidfile.
+func TestPortReservationRace(t *testing.T) {
+	f := &fakeProc{readyAt: 1}
+	home := f.install(t)
+	const n = 8
+	var wg sync.WaitGroup
+	procs := make(chan *Process, n)
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			p, err := Start(context.Background(), 5588, "")
+			if err != nil {
+				errs <- err
+				return
+			}
+			procs <- p
+		}()
+	}
+	wg.Wait()
+	close(procs)
+	close(errs)
+	var won []*Process
+	for p := range procs {
+		won = append(won, p)
+	}
+	if len(won) != 1 || f.spawns != 1 {
+		t.Fatalf("%d starts succeeded, %d spawned; want 1 and 1", len(won), f.spawns)
+	}
+	for err := range errs {
+		if !errors.Is(err, ErrPortBusy) {
+			t.Errorf("loser err = %v, want ErrPortBusy", err)
+		}
+	}
+
+	// A later run while it is up: busy, and the winner's files are untouched.
+	logPath := won[0].LogPath
+	if err := os.WriteFile(logPath, []byte("winner log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Start(context.Background(), 5588, ""); !errors.Is(err, ErrPortBusy) {
+		t.Errorf("second start err = %v", err)
+	}
+	if b, _ := os.ReadFile(logPath); string(b) != "winner log\n" {
+		t.Errorf("winner's log truncated: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".cache", "droidsim", "5588.pid")); strings.TrimSpace(string(b)) != "4242" {
+		t.Errorf("winner's pidfile = %q", b)
+	}
+
+	// Stop releases the reservation.
+	if err := won[0].Stop(); err != nil {
+		t.Fatal(err)
+	}
+	f.exited = make(chan struct{})
+	f.exitOnce = sync.Once{}
+	p, err := Start(context.Background(), 5588, "")
+	if err != nil {
+		t.Fatalf("start after Stop: %v", err)
+	}
+	_ = p.Stop()
+}
+
+func TestStartPortAlreadyListening(t *testing.T) {
+	f := &fakeProc{readyAt: 1, busy: true}
+	f.install(t)
+	if _, err := Start(context.Background(), 5588, ""); !errors.Is(err, ErrPortBusy) {
+		t.Fatalf("err = %v, want ErrPortBusy", err)
+	}
+	if f.spawns != 0 {
+		t.Errorf("spawned %d", f.spawns)
 	}
 }
 
-func TestStopEscalatesToSIGKILL(t *testing.T) {
-	f := &fakeProc{readyAt: 1, ignoreTER: true}
+// getprop answers 1 but the listener is another process: not ours, so not
+// ready.
+func TestReadyRequiresOwnListener(t *testing.T) {
+	f := &fakeProc{readyAt: 1, owners: []int{9999}}
 	f.install(t)
-	p, err := Start(context.Background(), 5596, "")
-	if err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	if _, err := Start(ctx, 5588, ""); err == nil || !strings.Contains(err.Error(), "not ready") {
+		t.Fatalf("err = %v", err)
+	}
+	f.noneLive(t)
+}
+
+func TestStartTimeoutFromEnvAndPack(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MAESTRO_DROIDSIM_START_TIMEOUT", "")
+	if got := startTimeout(home); got != FirstStartTimeout {
+		t.Errorf("no pack: %v", got)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".android", "cli", "packs", "1.0", "apksim"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Stop(); err != nil {
-		t.Fatal(err)
+	if got := startTimeout(home); got != StartTimeout {
+		t.Errorf("pack: %v", got)
 	}
-	if len(f.kills) != 2 || f.kills[1] != syscall.SIGKILL {
-		t.Errorf("kills = %v, want [SIGTERM SIGKILL]", f.kills)
+	t.Setenv("MAESTRO_DROIDSIM_START_TIMEOUT", "90")
+	if got := startTimeout(home); got != 90*time.Second {
+		t.Errorf("90: %v", got)
+	}
+	t.Setenv("MAESTRO_DROIDSIM_START_TIMEOUT", "2m")
+	if got := startTimeout(home); got != 2*time.Minute {
+		t.Errorf("2m: %v", got)
 	}
 }
 

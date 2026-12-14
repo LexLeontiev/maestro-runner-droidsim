@@ -1151,6 +1151,9 @@ func executeTest(cfg *RunConfig) error {
 			fn()
 		}
 
+		if !cfg.ShutdownAfter {
+			stopPendingDroidsims() // a half-started droidsim is never worth keeping
+		}
 		if cfg.ShutdownAfter {
 			stopStartedDroidsims()
 			if err := emulatorMgr.ShutdownAll(); err != nil {
@@ -1310,6 +1313,7 @@ func executeTest(cfg *RunConfig) error {
 		// Fallback to basic summary
 		printSummary(result)
 	}
+	warnNothingRan(result)
 
 	// 7. Generate and display reports
 	logger.Info("Generating reports...")

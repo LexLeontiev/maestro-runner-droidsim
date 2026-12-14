@@ -202,3 +202,31 @@ func TestParallelRunner_IneligibleEverywhereIsSkipped(t *testing.T) {
 		t.Errorf("e1 result = %+v", fr)
 	}
 }
+
+// The in-runner parallel path reports ineligible skips through
+// OnFlowSkipped too.
+func TestRunner_ParallelismReportsIneligibleSkip(t *testing.T) {
+	dir := t.TempDir()
+	var mu sync.Mutex
+	ran := map[string][]string{}
+	cfg := testRunnerConfig(dir)
+	cfg.Parallelism = 2
+	cfg.DeviceKind = DeviceKindDroidsim
+	var skipped []string
+	cfg.OnFlowSkipped = func(name, file, reason string) {
+		mu.Lock()
+		defer mu.Unlock()
+		skipped = append(skipped, name+": "+reason)
+	}
+	r := New(targetRecDriver("ds", &mu, ran), cfg)
+	result, err := r.Run(context.Background(), []flow.Flow{taggedFlow("plain"), taggedFlow("emu", "emulator-only")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.PassedFlows != 1 || result.SkippedFlows != 1 {
+		t.Errorf("passed/skipped = %d/%d, want 1/1", result.PassedFlows, result.SkippedFlows)
+	}
+	if strings.Join(skipped, ",") != "emu: needs emulator (tag emulator-only)" {
+		t.Errorf("OnFlowSkipped got %v", skipped)
+	}
+}

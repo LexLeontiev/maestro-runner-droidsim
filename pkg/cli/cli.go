@@ -114,12 +114,12 @@ var GlobalFlags = []cli.Flag{
 	&cli.StringFlag{
 		Name:    "android-target",
 		Value:   "auto",
-		Usage:   "Android device kind to run on: auto (any), droidsim (apksim on this Mac) or emulator (any non-droidsim device: emulator or phone). Filters auto-detection and --device lists",
+		Usage:   "Android device kind to run on: auto (any), droidsim (apksim on this Mac) or emulator (any non-droidsim device: emulator or phone). Filters auto-detection and --device lists. On any Android run, flows tagged droidsim-only run only on droidsim and flows tagged emulator-only never do (they are reported skipped with the reason); a flow tagged both is skipped everywhere",
 		EnvVars: []string{"MAESTRO_ANDROID_TARGET"},
 	},
 	&cli.BoolFlag{
 		Name:    "start-droidsim",
-		Usage:   "Start droidsim instances (free even ports 5584-5598, one per --parallel device) when none is connected, and stop them after the run (unless --shutdown-after=false)",
+		Usage:   "Start droidsim instances (free even ports 5584-5598, one per --parallel device) when none is connected, and stop them after the run (unless --shutdown-after=false). Ports are reserved with a lock file per port, so concurrent runs never share one. MAESTRO_DROIDSIM_PORTS (e.g. 5588-5598) narrows the range; MAESTRO_DROIDSIM_START_TIMEOUT (default 60s, 300s before the first download) bounds the start",
 		EnvVars: []string{"MAESTRO_START_DROIDSIM"},
 	},
 	&cli.StringSliceFlag{

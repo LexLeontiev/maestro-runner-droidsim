@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -138,31 +139,57 @@ func listReadyAndroidSerials() ([]string, error) {
 
 // Hooks for starting droidsim; tests replace them.
 var (
-	startDroidsimFn     = droidsim.Start
+	startDroidsimFn     = droidsim.StartNotify
 	droidsimAvailableFn = droidsim.Available
 	droidsimPortInUseFn = droidsimPortInUse
 	stopDroidsimFn      = func(p *droidsim.Process) error { return p.Stop() }
 )
 
+// droidsimPortInUse is a quick pre-filter; the per-port lock in
+// droidsim.StartNotify is what makes the choice race-free.
 func droidsimPortInUse(port int) bool {
-	if isPortInUse(uint16(port)) {
+	if isPortInUse(uint16(port)) || droidsim.PortBusy(port) {
 		return true
 	}
 	out, err := adbQuery("devices")
 	return err == nil && strings.Contains(string(out), droidsim.SerialForPort(port)+"\t")
 }
 
-// startedDroidsims are the instances this run started, stopped at its end.
+// startedDroidsims are the instances this run spawned, registered as soon as
+// they are spawned (before they are ready) so a signal handler can stop
+// them. readyDroidsims marks the ones that finished starting.
 var (
 	startedDroidsims   []*droidsim.Process
+	readyDroidsims     = map[*droidsim.Process]bool{}
 	startedDroidsimsMu sync.Mutex
 )
 
-// stopStartedDroidsims stops every droidsim this run started.
-func stopStartedDroidsims() {
+func registerDroidsim(p *droidsim.Process) {
 	startedDroidsimsMu.Lock()
-	procs := startedDroidsims
-	startedDroidsims = nil
+	startedDroidsims = append(startedDroidsims, p)
+	startedDroidsimsMu.Unlock()
+}
+
+// stopStartedDroidsims stops every droidsim this run started.
+func stopStartedDroidsims() { stopDroidsims(false) }
+
+// stopPendingDroidsims stops only the droidsims still starting: on Ctrl+C
+// with --shutdown-after=false, ready ones are kept as asked but a half-started
+// one is useless.
+func stopPendingDroidsims() { stopDroidsims(true) }
+
+func stopDroidsims(pendingOnly bool) {
+	startedDroidsimsMu.Lock()
+	var procs, keep []*droidsim.Process
+	for _, p := range startedDroidsims {
+		if pendingOnly && readyDroidsims[p] {
+			keep = append(keep, p)
+		} else {
+			procs = append(procs, p)
+			delete(readyDroidsims, p)
+		}
+	}
+	startedDroidsims = keep
 	startedDroidsimsMu.Unlock()
 	for _, p := range procs {
 		logger.Info("Stopping droidsim %s (instance %s)", p.Serial, p.Instance)
@@ -173,7 +200,8 @@ func stopStartedDroidsims() {
 }
 
 // startDroidsims starts n droidsim instances on free even ports 5584-5598
-// (MAESTRO_DROIDSIM_PORTS narrows the range).
+// (MAESTRO_DROIDSIM_PORTS narrows the range). A port another run grabs
+// between the check and the start (droidsim.ErrPortBusy) is skipped.
 func startDroidsims(n int) ([]string, error) {
 	if n <= 0 {
 		return nil, nil
@@ -185,24 +213,32 @@ func startDroidsims(n int) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("--start-droidsim: %w", err)
 	}
-	ports, err := droidsim.PickFreePortsIn(lo, hi, n, droidsimPortInUseFn)
-	if err != nil {
-		return nil, fmt.Errorf("--start-droidsim: %w", err)
-	}
+	candidates, _ := droidsim.PickFreePortsIn(lo, hi, hi-lo+1, droidsimPortInUseFn)
 	var serials []string
-	for i, port := range ports {
-		printSetupStep(fmt.Sprintf("Starting droidsim %d/%d on port %d...", i+1, n, port))
-		p, err := startDroidsimFn(context.Background(), port, "")
+	for _, port := range candidates {
+		if len(serials) == n {
+			break
+		}
+		printSetupStep(fmt.Sprintf("Starting droidsim %d/%d on port %d...", len(serials)+1, n, port))
+		p, err := startDroidsimFn(context.Background(), port, "", registerDroidsim)
+		if errors.Is(err, droidsim.ErrPortBusy) {
+			logger.Info("droidsim port %d taken meanwhile: %v", port, err)
+			continue
+		}
 		if err != nil {
 			stopStartedDroidsims()
 			return nil, fmt.Errorf("--start-droidsim: %w", err)
 		}
 		startedDroidsimsMu.Lock()
-		startedDroidsims = append(startedDroidsims, p)
+		readyDroidsims[p] = true
 		startedDroidsimsMu.Unlock()
 		logger.Info("droidsim started: %s (instance %s, log %s)", p.Serial, p.Instance, p.LogPath)
 		printSetupSuccess(fmt.Sprintf("droidsim started: %s (instance %s)", p.Serial, p.Instance))
 		serials = append(serials, p.Serial)
+	}
+	if len(serials) < n {
+		stopStartedDroidsims()
+		return nil, fmt.Errorf("--start-droidsim: %w (range %d-%d): need %d, started %d", droidsim.ErrNoFreePort, lo, hi, n, len(serials))
 	}
 	return serials, nil
 }
@@ -304,6 +340,11 @@ func resolveAndroidTarget(cfg *RunConfig) error {
 	if cfg.Parallel > 0 {
 		if len(candidates) >= want {
 			cfg.Devices = candidates[:want]
+			return nil
+		}
+		if target == AndroidTargetDroidsim {
+			// Emulators started for the shortage would only be filtered out.
+			return fmt.Errorf("--android-target droidsim: --parallel %d needs %d droidsim devices, %d connected; pass --start-droidsim or lower --parallel", cfg.Parallel, want, len(candidates))
 		}
 		// Otherwise determineExecutionMode auto-detects (through
 		// androidTargetFilter), starts emulators with --auto-start-emulator,
@@ -325,4 +366,15 @@ func resolveAndroidTarget(cfg *RunConfig) error {
 // because the device may not run it.
 func printFlowSkipped(name, file, reason string) {
 	fmt.Printf("  %s– %s (%s) skipped: %s%s\n", color(colorCyan), name, file, reason, color(colorReset))
+}
+
+// warnNothingRan flags a run in which every flow was skipped, typically
+// because the devices' kind excluded them all (emulator-only flows on a
+// droidsim-only pool). The exit code stays 0: nothing failed.
+func warnNothingRan(result *executor.RunResult) {
+	if result == nil || result.TotalFlows == 0 || result.PassedFlows+result.FailedFlows > 0 {
+		return
+	}
+	fmt.Printf("  %s⚠ No flow ran: all %d flow(s) were skipped (reasons above). Check --android-target, --emulator-tags and the emulator-only/droidsim-only tags.%s\n",
+		color(colorYellow), result.TotalFlows, color(colorReset))
 }

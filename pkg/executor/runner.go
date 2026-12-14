@@ -287,6 +287,9 @@ func (r *Runner) executeFlows(ctx context.Context, flows []flow.Flow, flowDetail
 			}
 			if ok, why := FlowEligible(&flows[i], r.config.DeviceKind, r.config.EmulatorTags); !ok {
 				results[i] = skipIneligible(&flows[i], &flowDetails[i], indexWriter, why)
+				if r.config.OnFlowSkipped != nil {
+					r.config.OnFlowSkipped(flowDetails[i].Name, flows[i].SourcePath, why)
+				}
 				continue
 			}
 

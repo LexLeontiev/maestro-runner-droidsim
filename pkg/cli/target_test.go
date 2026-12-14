@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -41,6 +42,7 @@ type targetFakes struct {
 	busyPorts map[int]bool
 	available bool
 	startErr  error
+	taken     map[int]bool // ports another run grabs after the pre-check
 	started   []int
 	stopped   []string
 }
@@ -53,6 +55,7 @@ func (f *targetFakes) install(t *testing.T) {
 		isDroidsimSerialFn, listReadyAndroidSerialsFn, startDroidsimFn, droidsimAvailableFn, droidsimPortInUseFn, stopDroidsimFn, androidTargetFilter =
 			oldIs, oldList, oldStart, oldAvail, oldPort, oldStop, oldFilter
 		startedDroidsims = nil
+		readyDroidsims = map[*droidsim.Process]bool{}
 	})
 	if f.droidsims == nil {
 		f.droidsims = map[string]bool{}
@@ -61,14 +64,19 @@ func (f *targetFakes) install(t *testing.T) {
 	listReadyAndroidSerialsFn = func() ([]string, error) { return f.ready, nil }
 	droidsimAvailableFn = func() bool { return f.available }
 	droidsimPortInUseFn = func(p int) bool { return f.busyPorts[p] }
-	startDroidsimFn = func(ctx context.Context, port int, instance string) (*droidsim.Process, error) {
+	startDroidsimFn = func(ctx context.Context, port int, instance string, onSpawn func(*droidsim.Process)) (*droidsim.Process, error) {
+		if f.taken[port] {
+			return nil, fmt.Errorf("%w: port %d is reserved by another maestro-runner", droidsim.ErrPortBusy, port)
+		}
+		serial := droidsim.SerialForPort(port)
+		p := &droidsim.Process{Port: port, Instance: droidsim.DefaultInstance(port), Serial: serial}
+		onSpawn(p)
 		if f.startErr != nil {
 			return nil, f.startErr
 		}
 		f.started = append(f.started, port)
-		serial := droidsim.SerialForPort(port)
 		f.droidsims[serial] = true
-		return &droidsim.Process{Port: port, Instance: droidsim.DefaultInstance(port), Serial: serial}, nil
+		return p, nil
 	}
 	stopDroidsimFn = func(p *droidsim.Process) error {
 		f.stopped = append(f.stopped, p.Serial)
@@ -264,5 +272,70 @@ func TestRunDeviceKind(t *testing.T) {
 	}
 	if k := runDeviceKind(&RunConfig{Driver: "appium"}, ds); k != "" {
 		t.Errorf("appium kind = %q", k)
+	}
+}
+
+func TestStartDroidsims_SkipsPortTakenMeanwhile(t *testing.T) {
+	t.Setenv("MAESTRO_DROIDSIM_PORTS", "5588-5592")
+	f := &targetFakes{available: true, taken: map[int]bool{5588: true}}
+	f.install(t)
+	serials, err := startDroidsims(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(serials, ",") != "127.0.0.1:5590,127.0.0.1:5592" {
+		t.Errorf("serials = %v", serials)
+	}
+	// Range exhausted: error, and what was started is stopped again.
+	f.taken[5590] = true
+	f.started, f.stopped = nil, nil
+	startedDroidsims = nil
+	if _, err := startDroidsims(2); err == nil || !strings.Contains(err.Error(), "need 2, started 1") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Join(f.stopped, ",") != "127.0.0.1:5592" {
+		t.Errorf("stopped = %v", f.stopped)
+	}
+}
+
+// A droidsim is registered before it is ready, so Ctrl+C during the start
+// finds it; a failed start is stopped.
+func TestStartDroidsims_RegistersBeforeReady(t *testing.T) {
+	t.Setenv("MAESTRO_DROIDSIM_PORTS", "5588-5590")
+	f := &targetFakes{available: true, startErr: errors.New("not ready")}
+	f.install(t)
+	if _, err := startDroidsims(1); err == nil {
+		t.Fatal("start error swallowed")
+	}
+	if strings.Join(f.stopped, ",") != "127.0.0.1:5588" {
+		t.Errorf("half-started droidsim not stopped: %v", f.stopped)
+	}
+}
+
+func TestStopPendingDroidsimsKeepsReadyOnes(t *testing.T) {
+	f := &targetFakes{}
+	f.install(t)
+	ready := &droidsim.Process{Serial: "127.0.0.1:5588"}
+	pending := &droidsim.Process{Serial: "127.0.0.1:5590"}
+	registerDroidsim(ready)
+	registerDroidsim(pending)
+	readyDroidsims[ready] = true
+	stopPendingDroidsims()
+	if strings.Join(f.stopped, ",") != "127.0.0.1:5590" {
+		t.Errorf("stopped = %v", f.stopped)
+	}
+	stopStartedDroidsims()
+	if strings.Join(f.stopped, ",") != "127.0.0.1:5590,127.0.0.1:5588" {
+		t.Errorf("stopped = %v", f.stopped)
+	}
+}
+
+func TestResolveAndroidTarget_ParallelDroidsimShortage(t *testing.T) {
+	f := &targetFakes{ready: []string{"emulator-5554", "127.0.0.1:5584"}, droidsims: map[string]bool{"127.0.0.1:5584": true}}
+	f.install(t)
+	cfg := &RunConfig{AndroidTarget: AndroidTargetDroidsim, Parallel: 2}
+	err := resolveAndroidTarget(cfg)
+	if err == nil || !strings.Contains(err.Error(), "needs 2 droidsim devices, 1 connected") {
+		t.Fatalf("err = %v", err)
 	}
 }
