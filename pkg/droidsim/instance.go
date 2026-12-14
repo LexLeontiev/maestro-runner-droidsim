@@ -5,10 +5,13 @@ import (
 	"strings"
 )
 
-// instanceForSerial: MAESTRO_DROIDSIM_INSTANCE, else the wrapper convention droidsim-<port>.
-// S1 may extend the resolution order (see brief).
+// EnvInstance overrides the instance name (also set by --droidsim-instance).
+const EnvInstance = "MAESTRO_DROIDSIM_INSTANCE"
+
+// instanceForSerial: MAESTRO_DROIDSIM_INSTANCE, else the wrapper convention
+// droidsim-<port>. It cannot ask the device; prefer InstanceFor.
 func instanceForSerial(serial string) string {
-	if v := strings.TrimSpace(os.Getenv("MAESTRO_DROIDSIM_INSTANCE")); v != "" {
+	if v := strings.TrimSpace(os.Getenv(EnvInstance)); v != "" {
 		return v
 	}
 	port := serial
@@ -16,4 +19,22 @@ func instanceForSerial(serial string) string {
 		port = serial[i+1:]
 	}
 	return "droidsim-" + port
+}
+
+// InstanceFor resolves the instance name of the droidsim device behind sh:
+//  1. MAESTRO_DROIDSIM_INSTANCE (or --droidsim-instance, which sets it);
+//  2. the device's ro.droidsim.instance property (droidsim sets it);
+//  3. the wrapper convention droidsim-<port> from the serial.
+func InstanceFor(sh Shell, serial string) string {
+	if v := strings.TrimSpace(os.Getenv(EnvInstance)); v != "" {
+		return v
+	}
+	if sh != nil {
+		if out, err := sh.Shell("getprop " + InstancePropKey); err == nil {
+			if v := strings.TrimSpace(out); v != "" && !strings.ContainsAny(v, " /\n") {
+				return v
+			}
+		}
+	}
+	return instanceForSerial(serial)
 }
