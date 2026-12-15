@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 592" width="600" height="592" role="img" aria-label="Showcase benchmark, median wall seconds for Maestro CLI on an emulator, maestro-runner on an emulator and maestro-runner on droidsim: cold CI job 118.0, 58.5, 11.9 (9.9x); strong suite 96.3, 43.0, 10.8 (8.9x); login-gated suite 120.9, 47.8, 7.3 (16.7x); parallel 190.1, 85.7, 8.2 (23.1x)"><title>Showcase benchmark, median wall seconds for Maestro CLI on an emulator, maestro-runner on an emulator and maestro-runner on droidsim: cold CI job 118.0, 58.5, 11.9 (9.9x); strong suite 96.3, 43.0, 10.8 (8.9x); login-gated suite 120.9, 47.8, 7.3 (16.7x); parallel 190.1, 85.7, 8.2 (23.1x)</title><style>
+.t{fill:#191919}.s{fill:#666666}.g{stroke:#e3e3e3}
+.k{fill:#257de0}.c1{fill:#257de0}.c4{fill:#8a6fd6}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
+@media (prefers-color-scheme: dark){
+.t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#333333}
+.k{fill:#338ced}.c1{fill:#338ced}.c4{fill:#9d85e3}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+</style><text class="t" x="0" y="22" font-size="18" font-weight="700">Where droidsim shines: wall time per scenario</text><text class="s" x="0" y="44" font-size="13">Median of 3 runs, seconds, lower is better</text>
+<rect class="c1" x="0" y="58" width="12" height="12" rx="3"/><text class="t" x="18" y="69" font-size="13">C  maestro-runner + droidsim</text>
+<rect class="c2" x="205" y="58" width="12" height="12" rx="3"/><text class="t" x="223" y="69" font-size="13">B  maestro-runner + emulator</text>
+<rect class="c3" x="410" y="58" width="12" height="12" rx="3"/><text class="t" x="428" y="69" font-size="13">A  Maestro CLI + emulator</text>
+<text class="t" x="0" y="112" font-size="15" font-weight="700">S1  Cold CI job<tspan class="s" dx="8" font-weight="400" font-size="12.5">boot device, install, 7 flows, shut down</tspan></text>
+<text class="k" x="600" y="112" text-anchor="end" font-size="17" font-weight="800">9.9× faster</text>
+<path class="c1" d="M0,122 h26.720033661179194 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-26.720033661179194 z"/>
+<text class="t" x="38.720033661179194" y="137" font-size="13.5" font-weight="700">11.9 s</text>
+<path class="c2" d="M0,148 h146.79103771103982 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-146.79103771103982 z"/>
+<text class="t" x="158.79103771103982" y="163" font-size="13.5" font-weight="700">58.5 s</text>
+<path class="c3" d="M0,174 h299.9788565718193 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-299.9788565718193 z"/>
+<text class="t" x="311.9788565718193" y="189" font-size="13.5" font-weight="700">118.0 s</text>
+<text class="t" x="0" y="232" font-size="15" font-weight="700">S2  Strong-flow suite<tspan class="s" dx="8" font-weight="400" font-size="12.5">7 flows, device already running</tspan></text>
+<text class="k" x="600" y="232" text-anchor="end" font-size="17" font-weight="800">8.9× faster</text>
+<path class="c1" d="M0,242 h23.8335875453637 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-23.8335875453637 z"/>
+<text class="t" x="35.8335875453637" y="257" font-size="13.5" font-weight="700">10.8 s</text>
+<path class="c2" d="M0,268 h106.7931415347394 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-106.7931415347394 z"/>
+<text class="t" x="118.7931415347394" y="283" font-size="13.5" font-weight="700">43.0 s</text>
+<path class="c3" d="M0,294 h244.20859411981277 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-244.20859411981277 z"/>
+<text class="t" x="256.2085941198128" y="309" font-size="13.5" font-weight="700">96.3 s</text>
+<text class="t" x="0" y="352" font-size="15" font-weight="700">S3  Login-gated suite<tspan class="s" dx="8" font-weight="400" font-size="12.5">5 flows; C restores a saved login (experimental)</tspan></text>
+<text class="k" x="600" y="352" text-anchor="end" font-size="17" font-weight="800">16.7× faster</text>
+<path class="c1" d="M0,362 h14.684584231841374 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-14.684584231841374 z"/>
+<text class="t" x="26.684584231841374" y="377" font-size="13.5" font-weight="700">7.3 s</text>
+<path class="c2" d="M0,388 h119.24094040919371 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-119.24094040919371 z"/>
+<text class="t" x="131.2409404091937" y="403" font-size="13.5" font-weight="700">47.8 s</text>
+<path class="c3" d="M0,414 h307.4526902645558 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-307.4526902645558 z"/>
+<text class="t" x="319.4526902645558" y="429" font-size="13.5" font-weight="700">120.9 s</text>
+<text class="t" x="0" y="472" font-size="15" font-weight="700">S4  Parallel run<tspan class="s" dx="8" font-weight="400" font-size="12.5">14 flows; C on 4 droidsims, A and B on 1 emulator</tspan></text>
+<text class="k" x="600" y="472" text-anchor="end" font-size="17" font-weight="800">23.1× faster</text>
+<path class="c1" d="M0,482 h17.210224583179933 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-17.210224583179933 z"/>
+<text class="t" x="29.210224583179933" y="497" font-size="13.5" font-weight="700">8.2 s</text>
+<path class="c2" d="M0,508 h216.9162152211645 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-216.9162152211645 z"/>
+<text class="t" x="228.9162152211645" y="523" font-size="13.5" font-weight="700">85.7 s</text>
+<path class="c3" d="M0,534 h486.0 a4,4 0 0 1 4,4 v14 a4,4 0 0 1 -4,4 h-486.0 z"/>
+<text class="t" x="498.0" y="549" font-size="13.5" font-weight="700">190.1 s</text>
+<text class="s" x="0" y="574" font-size="12">Factor = Maestro CLI time ÷ droidsim time. Medians of passing runs only; B dropped a tap in 6 of 18 timed runs.</text></svg>

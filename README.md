@@ -1,17 +1,19 @@
 <div align="center">
 
-<img src="docs/media/hero-record.png" width="100%" alt="4.4× faster: the same 10 Maestro flows take 26.1 s with maestro-runner on droidsim and 114.1 s with Maestro CLI on an emulator. 4 UI flows 7× faster (10.5 s vs 73.4 s, the side-by-side recording below), device start 0.6 s vs 16.4 s, about 14× less host memory">
+<img src="docs/media/hero-record.png" width="100%" alt="17× faster: a login-gated suite of 5 flows takes 7.25 s with maestro-runner on droidsim and 120.85 s with Maestro CLI on an emulator. 4 parallel droidsims 23× faster (8.2 s vs 190.1 s), a cold CI job 10× faster (11.9 s vs 118.0 s), 0.43 GB of host memory per device vs 5.6 GB or more. Scenarios chosen where droidsim shines, median of 3 runs">
 
 # maestro-runner · droidsim edition
 
 ### Your Maestro flows on Android, without an emulator.
 
-Same YAML. Same commands. The same 10 flows run **4.4× faster than Maestro CLI on an emulator** (26.1 s vs
-114.1 s). The Android target starts in **0.6 s** and uses **0.48 GB** of host memory instead of 6.6 GB.
+Same YAML. Same commands. In the [showcase benchmark](#where-droidsim-shines) it runs up to **23× faster than Maestro CLI
+on an emulator** (4 parallel droidsims), **17× faster** on a login-gated suite and **10× faster** as a cold CI job. The
+Android target starts in **0.6 s** and uses **0.43 GB** of host memory instead of 5.6 GB or more. Those are scenarios
+chosen where droidsim shines; the [full 10-flow suite](#full-e2e-suite-every-flow-including-our-weak-spot) is 4.4× faster.
 
 ![Maestro YAML compatible](https://img.shields.io/badge/Maestro_YAML-drop--in_compatible*-3a9d5c?style=for-the-badge)
-![droidsim start 0.6 s](https://img.shields.io/badge/droidsim_start-0.6_s-3a9d5c?style=for-the-badge)
-![4.4× faster than Maestro on an emulator](https://img.shields.io/badge/4.4%C3%97_faster-than_Maestro_%2B_emulator-3a9d5c?style=for-the-badge)
+![up to 23× faster than Maestro on an emulator](https://img.shields.io/badge/up_to_23%C3%97_faster-than_Maestro_%2B_emulator-3a9d5c?style=for-the-badge)
+![17× faster on a login-gated suite](https://img.shields.io/badge/17%C3%97_faster-login--gated_suite-3a9d5c?style=for-the-badge)
 <br>
 ![platforms](https://img.shields.io/badge/platforms-droidsim%20%7C%20Android%20%7C%20iOS%20%7C%20Web-17a2b8)
 [![license](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE)
@@ -84,6 +86,45 @@ makes droidsim runs another **1.36× faster** (35.3 s → 26.1 s). For behaviour
 [Details and the one edge case](docs/droidsim.md#settle-mode).</sub>
 
 ## Benchmark
+
+### Where droidsim shines
+
+<p align="center">
+  <img src="docs/media/bench-showcase.svg" width="100%" alt="Median wall seconds, Maestro CLI on an emulator vs maestro-runner on an emulator vs maestro-runner on droidsim: cold CI job 118.0, 58.5, 11.9 (9.9× faster); strong-flow suite 96.3, 43.0, 10.8 (8.9×); login-gated suite 120.9, 47.8, 7.3 (16.7×); parallel run 190.1, 85.7, 8.2 (23.1×)">
+</p>
+
+Median wall-clock seconds of 3 runs, lower is better. **A** is Maestro CLI 2.14 on an emulator, **B** is this fork on the
+same emulator, **C** is this fork on droidsim with default settings.
+
+| Scenario | A Maestro CLI + emulator | B fork + emulator | C fork + droidsim | A ÷ C | B ÷ C |
+|---|---:|---:|---:|---:|---:|
+| **S1** cold CI job (boot, install, 7 flows, shutdown) | 117.95 s | 58.51 s | **11.92 s** | **9.9×** | 4.9× |
+| **S2** strong-flow suite (7 flows) | 96.31 s | 42.99 s | **10.80 s** | **8.9×** | 4.0× |
+| **S3** login-gated suite (5 flows; C restores a saved login) | 120.85 s | 47.82 s | **7.25 s** | **16.7×** | 6.6× |
+| **S4** parallel (C: 4 droidsims, A and B: 1 emulator) | 190.13 s | 85.72 s | **8.23 s** | **23.1×** | 10.4× |
+
+- **S1** times everything: start the device, install the APK, run the S2 suite, stop the device.
+- **S2** is seven flows from `e2e/flows` on a device that is already running.
+- **S3** is five short flows that each need a logged-in user. A and B log in through the UI in every flow; C runs the same
+  flows with `restoreAppState` ([experimental](docs/experimental-app-state.md), droidsim-only), and its one-time login and save
+  is counted in its time. Logging in through the UI like A and B, droidsim takes 13.2 s (9.2× faster than A).
+- **S4** runs the S2 suite twice (14 flows). C uses `--parallel 4` on four droidsims; four emulators don't fit next to
+  normal work on a 32 GB Mac, so A and B get one.
+
+Memory: one droidsim takes **0.43 GB**, four take **1.83 GB** together. One emulator was **5.6 GB** after a cold boot and one
+suite, and grew to **14.1 GB** after about 45 minutes of runs. The runner itself peaks at about **36 MB** (maestro-runner)
+against **426 MB** for Maestro CLI (JVM).
+
+These four scenarios were chosen where droidsim is strongest, so read them as the best case, not the typical one. One
+machine (Apple M6, 32 GB), a small sample app, 3 runs per setup. A and B run API 36, droidsim runs API 37. The fork on the
+emulator (B) sometimes dropped a tap (6 of its 18 timed runs); those runs are excluded from its medians.
+
+Full method, raw runs, per-flow and per-phase numbers, and what this does not show: [docs/benchmark-showcase.md](docs/benchmark-showcase.md).
+Reproduce with `scripts/bench-showcase.sh` (flags: `--scenarios s1,s2,s3,s4`, `--setups A,B,C`, `--runs 3`, `--out DIR`;
+for example `scripts/bench-showcase.sh --scenarios s3 --setups C --runs 5`). It needs an emulator, Maestro CLI and the
+`droidsim` wrapper.
+
+### Full e2e suite (every flow, including our weak spot)
 
 <p align="center">
   <img src="docs/media/bench-suite.svg" width="100%" alt="Same 10 flows: maestro-runner on droidsim 26.1 s, 35.3 s with --settle-mode maestro, maestro-runner on emulator 66.6 s, Maestro CLI on emulator 114.1 s">
