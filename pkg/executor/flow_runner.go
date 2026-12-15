@@ -500,6 +500,9 @@ func optionalFailure(step flow.Step, result *core.CommandResult) bool {
 func (fr *FlowRunner) runStep(idx int, step flow.Step, artifacts *report.CommandArtifacts) *core.CommandResult {
 	// Execute step - route to appropriate handler
 	var result *core.CommandResult
+	if r, ok := fr.runAppStateStep(step); ok { // EXPERIMENTAL app state
+		return r
+	}
 
 	switch s := step.(type) {
 	// JS/Scripting steps - handled by ScriptEngine
@@ -1739,6 +1742,9 @@ func (fr *FlowRunner) executePasteText(step *flow.PasteTextStep) *core.CommandRe
 // runNestedStep routes an expanded nested step to its handler.
 func (fr *FlowRunner) runNestedStep(step flow.Step) *core.CommandResult {
 	var result *core.CommandResult
+	if r, ok := fr.runAppStateStep(step); ok { // EXPERIMENTAL app state
+		return r
+	}
 	switch s := step.(type) {
 	case *flow.DefineVariablesStep:
 		result = fr.script.ExecuteDefineVariables(s)

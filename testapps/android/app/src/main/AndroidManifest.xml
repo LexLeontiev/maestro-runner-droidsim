@@ -20,5 +20,8 @@
         <activity
             android:name=".LegacyActivity"
             android:exported="false" />
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false" />
     </application>
 </manifest>
