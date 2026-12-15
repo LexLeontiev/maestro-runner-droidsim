@@ -18,6 +18,9 @@ import (
 //   - a node that is not shown (shown=false or visibility != VISIBLE) is left
 //     out with its subtree;
 //   - a disabled node disables its subtree, as merged Compose semantics do;
+//   - bounds are clipped to every scrollable ancestor, so a row scrolled
+//     under a toolbar reports (and is tapped at) only its visible part, and
+//     a node scrolled out entirely is left out with its subtree;
 //   - resource-id is resourceId, else testTag, else id;
 //   - scrollable is the reported flag, else guessed from the class.
 func toUIAutomatorXML(d *ViewDump) ([]byte, error) {
@@ -34,7 +37,7 @@ func toUIAutomatorXML(d *ViewDump) ([]byte, error) {
 		if w.Root == nil {
 			continue
 		}
-		writeNode(&b, w.Root, windowPackage(w), idx, true)
+		writeNode(&b, w.Root, windowPackage(w), idx, true, nil)
 		idx++
 	}
 	b.WriteString(`</hierarchy>`)
@@ -53,12 +56,36 @@ func windowPackage(w Window) string {
 	return ""
 }
 
-func writeNode(b *bytes.Buffer, n *Node, pkg string, index int, parentEnabled bool) {
+// rect is left, top, right, bottom.
+type rect struct{ l, t, r, b int }
+
+func (a rect) empty() bool { return a.r <= a.l || a.b <= a.t }
+
+func (a rect) intersect(o rect) rect {
+	return rect{max(a.l, o.l), max(a.t, o.t), min(a.r, o.r), min(a.b, o.b)}
+}
+
+// writeNode writes n and its subtree and reports whether it wrote anything;
+// clip is the intersection of the scrollable ancestors' bounds (nil: none).
+func writeNode(b *bytes.Buffer, n *Node, pkg string, index int, parentEnabled bool, clip *rect) bool {
 	if n == nil || !n.IsShown() {
-		return
+		return false
 	}
 	enabled := parentEnabled && n.IsEnabled()
 	l, t, r, bt := n.Rect()
+	own := rect{l, t, r, bt}
+	if clip != nil && !own.empty() {
+		c := own.intersect(*clip)
+		if c.empty() {
+			return false // scrolled out of its container
+		}
+		l, t, r, bt = c.l, c.t, c.r, c.b
+	}
+	childClip := clip
+	if isScrollable(n) && !own.empty() {
+		c := rect{l, t, r, bt}
+		childClip = &c
+	}
 
 	b.WriteString(`<node`)
 	attr(b, "index", strconv.Itoa(index))
@@ -90,18 +117,17 @@ func writeNode(b *bytes.Buffer, n *Node, pkg string, index int, parentEnabled bo
 	}
 	if len(n.Children) == 0 {
 		b.WriteString(`/>`)
-		return
+		return true
 	}
 	b.WriteString(`>`)
 	ci := 0
 	for _, c := range n.Children {
-		if c == nil || !c.IsShown() {
-			continue
+		if writeNode(b, c, pkg, ci, enabled, childClip) {
+			ci++
 		}
-		writeNode(b, c, pkg, ci, enabled)
-		ci++
 	}
 	b.WriteString(`</node>`)
+	return true
 }
 
 func attr(b *bytes.Buffer, name, value string) {

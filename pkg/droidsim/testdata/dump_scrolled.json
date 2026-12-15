@@ -1,0 +1,210 @@
+{
+ "display": {
+  "width": 1080,
+  "height": 2400,
+  "densityDpi": 420,
+  "rotation": 0
+ },
+ "windows": [
+  {
+   "name": "dev.maestrorunner.sample/dev.maestrorunner.sample.ScrollActivity/android.view.ViewRootImpl@1",
+   "title": "dev.maestrorunner.sample/dev.maestrorunner.sample.ScrollActivity",
+   "type": 1,
+   "frame": [
+    0,
+    0,
+    1080,
+    2400
+   ],
+   "relayouts": 1,
+   "drawsFinished": 1,
+   "focused": true,
+   "hasWindowFocus": true,
+   "root": {
+    "class": "com.android.internal.policy.DecorView",
+    "id": null,
+    "resourceId": null,
+    "bounds": [
+     0,
+     0,
+     1080,
+     2400
+    ],
+    "visibility": "VISIBLE",
+    "shown": true,
+    "enabled": true,
+    "clickable": false,
+    "focusable": false,
+    "focused": false,
+    "children": [
+     {
+      "class": "android.widget.FrameLayout",
+      "id": "content",
+      "resourceId": null,
+      "bounds": [
+       0,
+       0,
+       1080,
+       2400
+      ],
+      "visibility": "VISIBLE",
+      "shown": true,
+      "enabled": true,
+      "clickable": false,
+      "focusable": false,
+      "focused": false,
+      "children": [
+       {
+        "class": "androidx.appcompat.widget.Toolbar",
+        "id": "toolbar",
+        "resourceId": null,
+        "bounds": [
+         0,
+         0,
+         1080,
+         200
+        ],
+        "visibility": "VISIBLE",
+        "shown": true,
+        "enabled": true,
+        "clickable": false,
+        "focusable": false,
+        "focused": false,
+        "children": [
+         {
+          "class": "android.widget.TextView",
+          "id": null,
+          "resourceId": null,
+          "bounds": [
+           42,
+           60,
+           600,
+           140
+          ],
+          "visibility": "VISIBLE",
+          "shown": true,
+          "enabled": true,
+          "clickable": false,
+          "focusable": false,
+          "focused": false,
+          "text": "Scrolled Screen"
+         }
+        ]
+       },
+       {
+        "class": "android.widget.ScrollView",
+        "id": "scroller",
+        "resourceId": null,
+        "bounds": [
+         0,
+         200,
+         1080,
+         2400
+        ],
+        "visibility": "VISIBLE",
+        "shown": true,
+        "enabled": true,
+        "clickable": false,
+        "focusable": false,
+        "focused": false,
+        "children": [
+         {
+          "class": "android.widget.LinearLayout",
+          "id": null,
+          "resourceId": null,
+          "bounds": [
+           0,
+           -300,
+           1080,
+           2700
+          ],
+          "visibility": "VISIBLE",
+          "shown": true,
+          "enabled": true,
+          "clickable": false,
+          "focusable": false,
+          "focused": false,
+          "children": [
+           {
+            "class": "android.widget.Button",
+            "id": "row_gone",
+            "resourceId": null,
+            "bounds": [
+             0,
+             -250,
+             1080,
+             -50
+            ],
+            "visibility": "VISIBLE",
+            "shown": true,
+            "enabled": true,
+            "clickable": true,
+            "focusable": false,
+            "focused": false,
+            "text": "Gone Row"
+           },
+           {
+            "class": "android.widget.Button",
+            "id": "row_partial",
+            "resourceId": null,
+            "bounds": [
+             0,
+             100,
+             1080,
+             400
+            ],
+            "visibility": "VISIBLE",
+            "shown": true,
+            "enabled": true,
+            "clickable": true,
+            "focusable": false,
+            "focused": false,
+            "text": "Under Toolbar"
+           },
+           {
+            "class": "android.widget.Button",
+            "id": "row_middle",
+            "resourceId": null,
+            "bounds": [
+             0,
+             500,
+             1080,
+             700
+            ],
+            "visibility": "VISIBLE",
+            "shown": true,
+            "enabled": true,
+            "clickable": true,
+            "focusable": false,
+            "focused": false,
+            "text": "Middle Row"
+           },
+           {
+            "class": "android.widget.Button",
+            "id": "row_bottom",
+            "resourceId": null,
+            "bounds": [
+             0,
+             2300,
+             1080,
+             2600
+            ],
+            "visibility": "VISIBLE",
+            "shown": true,
+            "enabled": true,
+            "clickable": true,
+            "focusable": false,
+            "focused": false,
+            "text": "Bottom Row"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -196,6 +196,10 @@ type CmdError struct{ Msg string }
 
 func (e *CmdError) Error() string { return "droidsim: " + e.Msg }
 
+// maxReplyLen caps the length an OK reply may announce, so a corrupt header
+// cannot make the client allocate gigabytes.
+const maxReplyLen = 64 << 20
+
 // readReply parses `OK <len>\n<payload>` or `ERR <msg>\n`.
 func readReply(r *bufio.Reader) ([]byte, error) {
 	head, err := r.ReadString('\n')
@@ -215,6 +219,9 @@ func readReply(r *bufio.Reader) ([]byte, error) {
 		if convErr != nil || n < 0 {
 			// No length: take everything that follows.
 			return io.ReadAll(r)
+		}
+		if n > maxReplyLen {
+			return nil, fmt.Errorf("reply length %d exceeds %d bytes", n, maxReplyLen)
 		}
 		buf := make([]byte, n)
 		if _, err := io.ReadFull(r, buf); err != nil {

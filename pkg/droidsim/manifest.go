@@ -55,17 +55,26 @@ func LauncherFromManifest(data []byte) (string, error) {
 		return "", err
 	}
 	var pkg string
+	appEnabled := true
 	type comp struct {
-		name              string
-		hasMain, launcher bool
+		name     string
+		enabled  bool
+		launcher bool // one intent-filter has both MAIN and LAUNCHER
 	}
 	var cur *comp
 	var found []comp
-	depthOfComp := -1
+	depthOfComp, depthOfFilter := -1, -1
+	var hasMain, hasLauncher bool // within the current intent-filter
 	depth := 0
 	for _, e := range elems {
 		if e.end {
 			depth--
+			if cur != nil && depth == depthOfFilter {
+				if hasMain && hasLauncher {
+					cur.launcher = true
+				}
+				depthOfFilter = -1
+			}
 			if cur != nil && depth == depthOfComp {
 				found = append(found, *cur)
 				cur = nil
@@ -76,18 +85,25 @@ func LauncherFromManifest(data []byte) (string, error) {
 		switch e.name {
 		case "manifest":
 			pkg = e.attrs["package"]
+		case "application":
+			appEnabled = e.attrs["enabled"] != "false"
 		case "activity", "activity-alias":
 			if cur == nil {
-				cur = &comp{name: e.attrs["name"]}
+				cur = &comp{name: e.attrs["name"], enabled: e.attrs["enabled"] != "false"}
 				depthOfComp = depth
 			}
+		case "intent-filter":
+			if cur != nil && depthOfFilter < 0 {
+				depthOfFilter = depth
+				hasMain, hasLauncher = false, false
+			}
 		case "action":
-			if cur != nil && e.attrs["name"] == "android.intent.action.MAIN" {
-				cur.hasMain = true
+			if depthOfFilter >= 0 && e.attrs["name"] == "android.intent.action.MAIN" {
+				hasMain = true
 			}
 		case "category":
-			if cur != nil && e.attrs["name"] == "android.intent.category.LAUNCHER" {
-				cur.launcher = true
+			if depthOfFilter >= 0 && e.attrs["name"] == "android.intent.category.LAUNCHER" {
+				hasLauncher = true
 			}
 		}
 		depth++
@@ -96,7 +112,7 @@ func LauncherFromManifest(data []byte) (string, error) {
 		return "", errors.New("manifest has no package")
 	}
 	for _, c := range found {
-		if c.hasMain && c.launcher && c.name != "" {
+		if appEnabled && c.enabled && c.launcher && c.name != "" {
 			name := c.name
 			switch {
 			case strings.HasPrefix(name, "."):
@@ -129,6 +145,7 @@ const (
 // string pool (aapt2 --no-xml-namespaces / obfuscators keep only the id).
 var androidAttrIDs = map[uint32]string{
 	0x01010003: "name",
+	0x0101000e: "enabled",
 	0x01010202: "targetActivity",
 }
 
@@ -188,8 +205,11 @@ func parseAXML(data []byte) ([]axmlElem, error) {
 					}
 				}
 				val := str(le.Uint32(ext[p+8:]))
-				if val == "" && ext[p+15] == 0x03 { // TYPE_STRING
+				switch dataType := ext[p+15]; {
+				case val == "" && dataType == 0x03: // TYPE_STRING
 					val = str(le.Uint32(ext[p+16:]))
+				case val == "" && dataType == 0x12: // TYPE_INT_BOOLEAN
+					val = boolStr(le.Uint32(ext[p+16:]) != 0)
 				}
 				if name != "" {
 					e.attrs[name] = val

@@ -34,8 +34,20 @@ type Process struct {
 	waitErr error         // the root's exit status, set before done closes
 	lock    *os.File      // flock on <port>.lock, held until Stop
 
-	mu    sync.Mutex
-	known map[int]bool // descendants seen while running (re-parenting hides them later)
+	// d is the deps snapshot taken at start, so background work never reads
+	// the package variable tests swap.
+	d procDeps
+
+	// stopCh closes when Stop begins; trackDone closes when the tree tracker
+	// has returned, which Stop waits for.
+	stopCh    chan struct{}
+	trackDone chan struct{}
+
+	mu sync.Mutex
+	// known holds descendants seen while running (re-parenting hides them
+	// later), each with its start time, so a pid the kernel reused for an
+	// unrelated process is never signalled.
+	known map[int]string
 
 	// stopping is set when Stop begins, so a readiness check racing with a
 	// Stop from a signal handler cannot report the instance ready; readyMu
@@ -65,6 +77,11 @@ type procDeps struct {
 	signal func(pid int, sig syscall.Signal) error
 	// alive reports whether pid still exists.
 	alive func(pid int) bool
+	// startTime identifies pid's current incarnation (its start time), or ""
+	// when it cannot tell. A change means the pid was reused.
+	startTime func(pid int) string
+	// pgid returns pid's process group.
+	pgid func(pid int) (int, error)
 	// portBusy reports whether something already listens on port.
 	portBusy func(port int) bool
 	// portOwners lists the pids listening on port; an error means it cannot
@@ -89,6 +106,8 @@ func defaultDeps() procDeps {
 		descendants: descendants,
 		signal:      syscall.Kill,
 		alive:       pidAlive,
+		startTime:   pidStartTime,
+		pgid:        syscall.Getpgid,
 		portBusy:    portBusy,
 		portOwners:  portOwners,
 		home:        os.UserHomeDir,
@@ -120,6 +139,7 @@ func StartNotify(ctx context.Context, port int, instance string, onSpawn func(*P
 	if instance == "" {
 		instance = DefaultInstance(port)
 	}
+	deps := deps // one snapshot for this instance's whole life
 	home, err := deps.home()
 	if err != nil {
 		return nil, fmt.Errorf("droidsim: home directory: %w", err)
@@ -143,7 +163,7 @@ func StartNotify(ctx context.Context, port int, instance string, onSpawn func(*P
 		return nil, fmt.Errorf("%w: something already listens on %d", ErrPortBusy, port)
 	}
 
-	if err := prewriteWebviewCommandLine(home, instance); err != nil {
+	if err := prewriteWebviewCommandLine(runDirFor(home), instance); err != nil {
 		// Not fatal: only WebView pages are affected.
 		fmt.Fprintf(os.Stderr, "droidsim: could not pre-write webview-command-line: %v\n", err)
 	}
@@ -164,14 +184,17 @@ func StartNotify(ctx context.Context, port int, instance string, onSpawn func(*P
 	}
 
 	p := &Process{
-		Port:     port,
-		Instance: instance,
-		Serial:   SerialForPort(port),
-		PID:      pid,
-		LogPath:  logPath,
-		done:     make(chan struct{}),
-		lock:     lock,
-		known:    map[int]bool{},
+		Port:      port,
+		Instance:  instance,
+		Serial:    SerialForPort(port),
+		PID:       pid,
+		LogPath:   logPath,
+		done:      make(chan struct{}),
+		lock:      lock,
+		d:         deps,
+		stopCh:    make(chan struct{}),
+		trackDone: make(chan struct{}),
+		known:     map[int]string{},
 	}
 	go func() {
 		p.waitErr = wait()
@@ -272,8 +295,8 @@ func (p *Process) ready(ctx context.Context) bool {
 	}
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	_, _ = deps.adb(cctx, "connect", p.Serial)
-	out, err := deps.adb(cctx, "-s", p.Serial, "shell", "getprop", PropKey)
+	_, _ = p.d.adb(cctx, "connect", p.Serial)
+	out, err := p.d.adb(cctx, "-s", p.Serial, "shell", "getprop", PropKey)
 	if err != nil || strings.TrimSpace(out) != "1" {
 		return false
 	}
@@ -281,7 +304,7 @@ func (p *Process) ready(ctx context.Context) bool {
 }
 
 func (p *Process) ownsPort() bool {
-	owners, err := deps.portOwners(p.Port)
+	owners, err := p.d.portOwners(p.Port)
 	if err != nil {
 		return true // cannot tell; the port lock and the pre-spawn check stand in
 	}
@@ -301,40 +324,63 @@ func (p *Process) tree() map[int]bool {
 	set := map[int]bool{}
 	if p.PID > 0 && !p.exited() {
 		set[p.PID] = true
-		for _, c := range deps.descendants(p.PID) {
+		for _, c := range p.d.descendants(p.PID) {
 			set[c] = true
 		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for pid := range p.known {
-		if !deps.alive(pid) {
-			delete(p.known, pid) // never signal a pid that may be reused
+	for pid, started := range p.known {
+		if set[pid] {
+			continue // still under the live root: ours
+		}
+		// Never signal a pid that may have been reused: it must be alive and
+		// have the start time recorded when it was ours.
+		if !p.d.alive(pid) || p.startTime(pid) != started {
+			delete(p.known, pid)
 			continue
 		}
 		set[pid] = true
-		for _, c := range deps.descendants(pid) {
+		for _, c := range p.d.descendants(pid) {
 			set[c] = true
 		}
 	}
 	for pid := range set {
-		if pid != p.PID {
-			p.known[pid] = true
+		if pid == p.PID {
+			continue
+		}
+		if _, ok := p.known[pid]; !ok {
+			p.known[pid] = p.startTime(pid)
 		}
 	}
 	return set
 }
 
+func (p *Process) startTime(pid int) string {
+	if p.d.startTime == nil {
+		return ""
+	}
+	return p.d.startTime(pid)
+}
+
 func (p *Process) trackTree() {
-	if deps.track <= 0 {
+	defer close(p.trackDone)
+	if p.d.track <= 0 {
 		return
 	}
-	t := time.NewTicker(deps.track)
+	t := time.NewTicker(p.d.track)
 	defer t.Stop()
 	for {
+		select {
+		case <-p.stopCh:
+			return // Stop owns the tree now
+		default:
+		}
 		p.tree()
 		select {
 		case <-p.done:
+			return
+		case <-p.stopCh:
 			return
 		case <-t.C:
 		}
@@ -349,6 +395,8 @@ func (p *Process) Stop() error {
 	}
 	p.stopOnce.Do(func() {
 		p.stopping.Store(true)
+		close(p.stopCh)
+		defer func() { <-p.trackDone }() // no tracker runs once Stop returns
 		if p.PID > 0 {
 			p.stopErr = p.killTree()
 		}
@@ -358,8 +406,8 @@ func (p *Process) Stop() error {
 		p.readyMu.Unlock() //nolint:staticcheck // barrier, nothing to guard
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _ = deps.adb(ctx, "disconnect", p.Serial)
-		if home, err := deps.home(); err == nil {
+		_, _ = p.d.adb(ctx, "disconnect", p.Serial)
+		if home, err := p.d.home(); err == nil {
 			pidFile := p.pidFile(home)
 			if b, err := os.ReadFile(pidFile); err == nil && strings.TrimSpace(string(b)) == strconv.Itoa(p.PID) {
 				_ = os.Remove(pidFile)
@@ -377,7 +425,7 @@ func (p *Process) Stop() error {
 // the root included or not: the engine sits in a process group of its own.
 func (p *Process) killTree() error {
 	p.signalAll(p.tree(), syscall.SIGTERM)
-	if p.waitGone(deps.stopGrace) {
+	if p.waitGone(p.d.stopGrace) {
 		return nil
 	}
 	p.signalAll(p.tree(), syscall.SIGKILL)
@@ -389,14 +437,34 @@ func (p *Process) killTree() error {
 }
 
 func (p *Process) signalAll(set map[int]bool, sig syscall.Signal) {
-	_ = deps.signal(-p.PID, sig)
+	if p.groupAlive(set) {
+		_ = p.d.signal(-p.PID, sig)
+	}
 	for _, pid := range sortedPIDs(set) {
-		_ = deps.signal(pid, sig)
+		_ = p.d.signal(pid, sig)
 	}
 }
 
+// groupAlive reports whether the root's process group may still hold our
+// processes: the root runs, or a verified member of the tree is still in it.
+// Once neither holds, the group id may be reused, so it is not signalled.
+func (p *Process) groupAlive(set map[int]bool) bool {
+	if !p.exited() {
+		return true
+	}
+	for pid := range set {
+		if p.d.pgid == nil {
+			return true // cannot tell; set members are verified live and ours
+		}
+		if g, err := p.d.pgid(pid); err == nil && g == p.PID {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Process) waitGone(d time.Duration) bool {
-	step := deps.poll
+	step := p.d.poll
 	if step > 50*time.Millisecond {
 		step = 50 * time.Millisecond
 	}
@@ -433,8 +501,17 @@ func Available() bool {
 	return packInstalled(home)
 }
 
-func prewriteWebviewCommandLine(home, instance string) error {
-	path := filepath.Join(home, ".apksim", "run", instance, "data", "local", "tmp", "webview-command-line")
+// runDirFor is RunDir with home as the home directory: $APKSIM_RUN_DIR, or
+// <home>/.apksim/run.
+func runDirFor(home string) string {
+	if v := strings.TrimSpace(os.Getenv("APKSIM_RUN_DIR")); v != "" {
+		return v
+	}
+	return filepath.Join(home, ".apksim", "run")
+}
+
+func prewriteWebviewCommandLine(runDir, instance string) error {
+	path := filepath.Join(runDir, instance, "data", "local", "tmp", "webview-command-line")
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
@@ -498,6 +575,19 @@ func pidAlive(pid int) bool {
 		return false
 	}
 	return !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
+}
+
+// pidStartTime is pid's start time from ps ("" when ps cannot tell), which
+// tells a reused pid from the process recorded earlier.
+func pidStartTime(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // portOwners lists the pids listening on port, from lsof.

@@ -506,17 +506,35 @@ func fingerPath(area uiautomator2.RectModel, dir string, percent float64) (x1, y
 	}
 	cx, cy := area.Left+area.Width/2, area.Top+area.Height/2
 	dx, dy := int(float64(area.Width)*percent/2), int(float64(area.Height)*percent/2)
+	// Keep every point inside the area: a full-percent swipe would otherwise
+	// end one pixel past it, on whatever lies beyond.
+	cl := func(x, y int) (int, int) {
+		return clampInt(x, area.Left, area.Left+area.Width-1), clampInt(y, area.Top, area.Top+area.Height-1)
+	}
+	var ax, ay, bx, by int
 	switch strings.ToLower(dir) {
 	case "up":
-		return cx, cy + dy, cx, cy - dy, nil
+		ax, ay, bx, by = cx, cy+dy, cx, cy-dy
 	case "down":
-		return cx, cy - dy, cx, cy + dy, nil
+		ax, ay, bx, by = cx, cy-dy, cx, cy+dy
 	case "left":
-		return cx + dx, cy, cx - dx, cy, nil
+		ax, ay, bx, by = cx+dx, cy, cx-dx, cy
 	case "right":
-		return cx - dx, cy, cx + dx, cy, nil
+		ax, ay, bx, by = cx-dx, cy, cx+dx, cy
+	default:
+		return 0, 0, 0, 0, fmt.Errorf("droidsim: unknown direction %q", dir)
 	}
-	return 0, 0, 0, 0, fmt.Errorf("droidsim: unknown direction %q", dir)
+	x1, y1 = cl(ax, ay)
+	x2, y2 = cl(bx, by)
+	return x1, y1, x2, y2, nil
+}
+
+// clampInt limits v to [lo, hi] (lo when the range is empty).
+func clampInt(v, lo, hi int) int {
+	if hi < lo {
+		return lo
+	}
+	return min(max(v, lo), hi)
 }
 
 var opposite = map[string]string{"up": "down", "down": "up", "left": "right", "right": "left"}

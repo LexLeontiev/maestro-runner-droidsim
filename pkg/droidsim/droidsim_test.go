@@ -427,3 +427,62 @@ func TestRunningPackagesAndStaleSocket(t *testing.T) {
 		t.Errorf("WaitGone on a stale socket: %v", err)
 	}
 }
+
+// A View-based ScrollView under a toolbar (hand-made fixture): rows are
+// clipped to the scroller, so a row half under the toolbar reports only its
+// visible part (and is tapped there), and a row scrolled out is left out.
+func TestFixtureScrolledChildClippedByScroller(t *testing.T) {
+	elems := pageSource(t, "dump_scrolled.json")
+	if got := uia2.FilterBySelector(elems, flow.Selector{ID: "row_gone"}); len(got) != 0 {
+		t.Errorf("row scrolled out entirely matched %d", len(got))
+	}
+	partial := one(t, elems, flow.Selector{ID: "row_partial"})
+	if partial.Bounds.Y != 200 || partial.Bounds.Height != 200 {
+		t.Errorf("row_partial bounds = %+v, want y=200 h=200 (clipped under the toolbar)", partial.Bounds)
+	}
+	if cy := partial.Bounds.Y + partial.Bounds.Height/2; cy < 200 {
+		t.Errorf("tap centre %d lands on the toolbar", cy)
+	}
+	if mid := one(t, elems, flow.Selector{ID: "row_middle"}); mid.Bounds.Y != 500 || mid.Bounds.Height != 200 {
+		t.Errorf("row_middle bounds = %+v, want unchanged", mid.Bounds)
+	}
+	if bottom := one(t, elems, flow.Selector{ID: "row_bottom"}); bottom.Bounds.Y+bottom.Bounds.Height != 2400 {
+		t.Errorf("row_bottom bounds = %+v, want clipped at 2400", bottom.Bounds)
+	}
+	one(t, elems, flow.Selector{Text: "Scrolled Screen"})
+}
+
+func TestClientRefusesOversizedReply(t *testing.T) {
+	srv := newFakeServer(t, func(string) string { return "OK 68719476736\nxx" })
+	c := droidsim.NewClientAt(srv.path)
+	if _, err := c.Cmd(context.Background(), "dump-views"); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Errorf("64 GiB reply length → %v, want a refusal", err)
+	}
+}
+
+// testdata/windows_sample.json is a real `windows` reply captured from a
+// live droidsim with the sample app in front: it has a `windows` array with
+// title and activity, so IsRunning tells packages apart.
+func TestRunningPackagesFromRealWindowsReply(t *testing.T) {
+	reply, err := os.ReadFile(filepath.Join("testdata", "windows_sample.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newFakeServer(t, func(line string) string {
+		if line == "windows" {
+			return ok(string(reply))
+		}
+		return ok("")
+	})
+	c := droidsim.NewClientAt(srv.path)
+	ctx := context.Background()
+	if pkgs, err := c.RunningPackages(ctx); err != nil || strings.Join(pkgs, ",") != "dev.maestrorunner.sample" {
+		t.Errorf("RunningPackages = %v %v", pkgs, err)
+	}
+	if !c.IsRunning(ctx, "dev.maestrorunner.sample") {
+		t.Error("the sample app runs")
+	}
+	if c.IsRunning(ctx, "com.other.app") {
+		t.Error("another package must not count as running")
+	}
+}

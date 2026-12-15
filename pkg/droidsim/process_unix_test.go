@@ -37,8 +37,9 @@ type fakeProc struct {
 	exitAt     int // the root exits at this getprop call (0 = never), leaving its children
 	live       map[int]bool
 	ignoreTERM map[int]bool
-	owners     []int // pids listening on the port (nil = adbd)
-	busy       bool  // something else listens on the port
+	owners     []int          // pids listening on the port (nil = adbd)
+	busy       bool           // something else listens on the port
+	starts     map[int]string // start time per pid ("" = first incarnation)
 	exited     chan struct{}
 	exitOnce   sync.Once
 }
@@ -63,6 +64,9 @@ func (f *fakeProc) install(t *testing.T) string {
 	home := t.TempDir()
 	f.exited = make(chan struct{})
 	f.live = map[int]bool{}
+	if f.starts == nil {
+		f.starts = map[int]string{}
+	}
 	if f.ignoreTERM == nil {
 		f.ignoreTERM = map[int]bool{}
 	}
@@ -141,6 +145,22 @@ func (f *fakeProc) install(t *testing.T) string {
 			return nil
 		},
 		alive: f.alive,
+		startTime: func(pid int) string {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return f.starts[pid]
+		},
+		pgid: func(pid int) (int, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !f.live[pid] {
+				return 0, syscall.ESRCH
+			}
+			if pid == pidEngine {
+				return pidEngine, nil
+			}
+			return pidRoot, nil
+		},
 		portBusy: func(int) bool {
 			return f.busy
 		},
@@ -507,5 +527,74 @@ func TestPortRangeFromEnv(t *testing.T) {
 	got, err := PickFreePortsIn(5589, 5592, 2, nil)
 	if err != nil || len(got) != 2 || got[0] != 5590 || got[1] != 5592 {
 		t.Errorf("PickFreePortsIn odd start = %v, %v", got, err)
+	}
+}
+
+// After the whole tree died and the kernel reused the engine's pid for an
+// unrelated process, Stop must not signal that pid nor the dead root's group.
+func TestStopSkipsReusedPIDsAfterRootExit(t *testing.T) {
+	f := &fakeProc{readyAt: 1}
+	f.install(t)
+	p, err := Start(context.Background(), 5594, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.tree() // the engine is known
+	f.mu.Lock()
+	for _, pid := range []int{pidRoot, pidAdbd, pidEngine} {
+		f.dieLocked(pid)
+	}
+	f.live[pidEngine] = true // reused by someone else
+	f.starts[pidEngine] = "later"
+	f.mu.Unlock()
+	<-p.done
+	if err := p.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.signals) != 0 {
+		t.Errorf("signalled reused pids: %v", f.signals)
+	}
+	if !f.live[pidEngine] {
+		t.Error("the reused pid was killed")
+	}
+}
+
+// The root exited but adbd still runs in its group: the group is signalled.
+func TestStopSignalsGroupWhileMemberAlive(t *testing.T) {
+	f := &fakeProc{readyAt: 1}
+	f.install(t)
+	p, err := Start(context.Background(), 5594, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.tree()
+	f.mu.Lock()
+	f.dieLocked(pidRoot)
+	f.mu.Unlock()
+	<-p.done
+	if err := p.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	f.noneLive(t)
+	if !f.sent("-4242:TERM") {
+		t.Errorf("group not signalled: %v", f.signals)
+	}
+}
+
+func TestStartWebviewCommandLineHonoursRunDir(t *testing.T) {
+	f := &fakeProc{readyAt: 1}
+	f.install(t)
+	run := t.TempDir()
+	t.Setenv("APKSIM_RUN_DIR", run)
+	p, err := Start(context.Background(), 5594, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Stop() }()
+	wv := filepath.Join(run, "droidsim-5594", "data", "local", "tmp", "webview-command-line")
+	if _, err := os.Stat(wv); err != nil {
+		t.Errorf("webview-command-line not under APKSIM_RUN_DIR: %v", err)
 	}
 }

@@ -18,6 +18,27 @@ func (c *Client) LaunchApp(appID string, arguments map[string]interface{}) error
 	if err != nil {
 		return err
 	}
+	if err := c.startActivity(comp, arguments); err != nil {
+		// The cached launcher may be stale (the app was updated outside the
+		// runner): resolve it again and retry once if it changed.
+		c.ForgetLauncher(appID)
+		fresh, rerr := c.Launcher(appID)
+		if rerr != nil || fresh == comp {
+			return err
+		}
+		if err := c.startActivity(fresh, arguments); err != nil {
+			return err
+		}
+	}
+	c.Invalidate()
+	if err := c.WaitForApp(appID, c.LaunchTimeout); err != nil {
+		return err
+	}
+	c.awaitFirstFrame()
+	return nil
+}
+
+func (c *Client) startActivity(comp string, arguments map[string]interface{}) error {
 	cmd := "am start -W -n " + comp + intentExtras(arguments)
 	out, err := c.shell.Shell(cmd)
 	if err != nil {
@@ -26,11 +47,6 @@ func (c *Client) LaunchApp(appID string, arguments map[string]interface{}) error
 	if strings.Contains(out, "Error") || strings.Contains(out, "Exception") {
 		return fmt.Errorf("droidsim: %s: %s", cmd, strings.TrimSpace(out))
 	}
-	c.Invalidate()
-	if err := c.WaitForApp(appID, c.LaunchTimeout); err != nil {
-		return err
-	}
-	c.awaitFirstFrame()
 	return nil
 }
 
@@ -61,14 +77,20 @@ func (c *Client) WaitForApp(appID string, timeout time.Duration) error {
 	}
 }
 
+// hasAppWindow reports whether a window of appID is up: its title, or its
+// name when it has no title ("pkg/Activity/ViewRootImpl@…"), starts with
+// the package.
 func hasAppWindow(d *droidsim.ViewDump, appID string) bool {
 	for _, w := range d.Windows {
-		if strings.HasPrefix(w.Title, appID+"/") || w.Title == appID {
+		t := w.Title
+		if t == "" {
+			t = w.Name
+		}
+		if t == appID || strings.HasPrefix(t, appID+"/") {
 			return true
 		}
 	}
-	// Windows without a title (dialogs) still belong to the one running app.
-	return len(d.Windows) > 0 && d.Windows[0].Title == ""
+	return false
 }
 
 // intentExtras renders launch arguments as am extras, as the uiautomator2

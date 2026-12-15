@@ -433,3 +433,111 @@ func TestPartlyOffScreenElementKeepsRealBounds(t *testing.T) {
 		t.Errorf("click sent %q, want the centre of the on-screen part", last)
 	}
 }
+
+// A stale cached launcher makes `am start` fail: the launcher is resolved
+// again from the APK and the start retried once with the new component. A
+// launcher that resolves the same is not retried.
+func TestLaunchAppRetriesWithFreshLauncher(t *testing.T) {
+	apk, err := filepath.Abs(filepath.Join("..", "..", "drivers", "android", "settings_apk-debug.apk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(apk); err != nil {
+		t.Skip("bundled settings APK not present")
+	}
+	run, err := os.MkdirTemp("", "dsr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(run) }()
+	t.Setenv("APKSIM_RUN_DIR", run)
+	dir := filepath.Join(run, "inst", "data", "app", "x")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(apk, filepath.Join(dir, "base.apk")); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		app   = "io.appium.settings"
+		stale = app + "/" + app + ".Gone"
+		fresh = app + "/" + app + ".Settings"
+	)
+	raw := &rawShell{out: map[string]string{
+		"pm path " + app:          "package:/data/app/x/base.apk\n",
+		"am start -W -n " + stale: "Error: Activity class {" + stale + "} does not exist.\n",
+		"am start -W -n " + fresh: "Error: still broken\n",
+	}}
+	c := NewClient(droidsim.NewClient("inst"), raw)
+	c.launchers[app] = stale
+	err = c.LaunchApp(app, nil)
+	if err == nil || !strings.Contains(err.Error(), "still broken") {
+		t.Errorf("err = %v, want the retry's error", err)
+	}
+	starts := func() []string {
+		raw.mu.Lock()
+		defer raw.mu.Unlock()
+		var out []string
+		for _, cmd := range raw.cmds {
+			if strings.HasPrefix(cmd, "am start") {
+				out = append(out, cmd)
+			}
+		}
+		return out
+	}
+	if got := starts(); len(got) != 2 || !strings.HasSuffix(got[1], fresh) {
+		t.Errorf("am starts = %v, want the stale one then %s", got, fresh)
+	}
+
+	// Same component after re-resolving: no pointless second start.
+	raw.mu.Lock()
+	raw.cmds = nil
+	raw.mu.Unlock()
+	if err := c.LaunchApp(app, nil); err == nil {
+		t.Error("a failing start should fail")
+	}
+	if got := starts(); len(got) != 1 {
+		t.Errorf("am starts = %v, want one", got)
+	}
+}
+
+func TestHasAppWindow(t *testing.T) {
+	win := func(title, name string) droidsim.Window { return droidsim.Window{Title: title, Name: name} }
+	for _, tc := range []struct {
+		name string
+		wins []droidsim.Window
+		want bool
+	}{
+		{"title", []droidsim.Window{win("a.b/a.b.Main", "")}, true},
+		{"bare package title", []droidsim.Window{win("a.b", "")}, true},
+		{"name when untitled", []droidsim.Window{win("", "a.b/a.b.Main/android.view.ViewRootImpl@1")}, true},
+		{"package prefix only", []droidsim.Window{win("a.bc/a.bc.Main", "")}, false},
+		{"untitled window of another app", []droidsim.Window{win("", "x.y/x.y.Main/ViewRootImpl@2")}, false},
+		{"untitled, unnamed", []droidsim.Window{win("", "")}, false},
+		{"none", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hasAppWindow(&droidsim.ViewDump{Windows: tc.wins}, "a.b"); got != tc.want {
+				t.Errorf("hasAppWindow = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFingerPathStaysInArea(t *testing.T) {
+	area := uiautomator2.NewRect(10, 20, 100, 200) // x 10..109, y 20..219
+	for _, dir := range []string{"up", "down", "left", "right"} {
+		x1, y1, x2, y2, err := fingerPath(area, dir, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range [][2]int{{x1, y1}, {x2, y2}} {
+			if p[0] < 10 || p[0] > 109 || p[1] < 20 || p[1] > 219 {
+				t.Errorf("%s: point %v outside the area", dir, p)
+			}
+		}
+	}
+	if _, _, _, _, err := fingerPath(area, "diagonal", 1); err == nil {
+		t.Error("unknown direction accepted")
+	}
+}
