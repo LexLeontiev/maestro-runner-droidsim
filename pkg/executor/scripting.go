@@ -732,6 +732,7 @@ func (se *ScriptEngine) CheckCondition(ctx context.Context, cond flow.Condition,
 		// when/while: an unmet condition should fail fast (#110).
 		visibleStep.TimeoutMs = conditionTimeout(cond, cond.Visible, se.conditionBudgetMs())
 		visibleStep.Optional = true
+		visibleStep.SettleCondition = true
 		result := driver.Execute(visibleStep)
 		if !result.Success {
 			return false, nil
@@ -743,6 +744,7 @@ func (se *ScriptEngine) CheckCondition(ctx context.Context, cond flow.Condition,
 		notVisibleStep := &flow.AssertNotVisibleStep{Selector: *cond.NotVisible}
 		notVisibleStep.TimeoutMs = conditionTimeout(cond, cond.NotVisible, se.conditionBudgetMs())
 		notVisibleStep.Optional = true
+		notVisibleStep.SettleCondition = true
 		result := driver.Execute(notVisibleStep)
 		if !result.Success {
 			return false, nil

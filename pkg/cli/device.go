@@ -276,7 +276,18 @@ func buildDeviceRunConfig(c *cli.Context) (*RunConfig, error) {
 		}
 	}
 
+	// settle-mode is a test flag; device commands see its env var only.
+	settle := getString("settle-mode")
+	if settle == "" {
+		settle = os.Getenv("MAESTRO_SETTLE_MODE")
+	}
+	settleMode, err := core.ParseSettleMode(settle)
+	if err != nil {
+		return nil, err
+	}
+
 	return &RunConfig{
+		SettleMode:         settleMode,
 		Headed:             getBool("headed"),
 		Browser:            getString("browser"),
 		UserDataDir:        getString("user-data-dir"),

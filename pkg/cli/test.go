@@ -183,7 +183,7 @@ MAESTRO_RUNNER_NO_UPDATE_CHECK=1 to skip the check; on CI the notice is not prin
 		&cli.StringFlag{
 			Name:    "settle-mode",
 			Value:   "auto",
-			Usage:   "How checks for absence end (when:/while: conditions, optional steps, each scroll of scrollUntilVisible): maestro (wait out the timeout, as Maestro), fast (droidsim only: end once the UI has settled, no change and no frame drawn for 250ms), auto (fast on droidsim, maestro elsewhere)",
+			Usage:   "How checks for absence end (when:/while: conditions, each scroll of scrollUntilVisible): maestro (wait out the timeout, as Maestro), fast (droidsim only: end once the UI has settled, no change and no frame drawn for 250ms), auto (fast on droidsim, maestro elsewhere)",
 			EnvVars: []string{"MAESTRO_SETTLE_MODE"},
 		},
 		&cli.IntFlag{

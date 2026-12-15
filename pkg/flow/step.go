@@ -152,6 +152,10 @@ type BaseStep struct {
 	// Platform restricts this step to a single platform; when set and it
 	// doesn't match the running driver, the step is skipped (Maestro #1353).
 	Platform string `yaml:"platform"`
+	// SettleCondition marks a when/while condition check the executor builds:
+	// in fast settle mode it may end once the UI settles (core/settle.go).
+	// Flow YAML cannot set it, so a user's optional step keeps Maestro timing.
+	SettleCondition bool `yaml:"-" json:"-"`
 }
 
 // PlatformGate returns the step's platform restriction, lowercased, or "".

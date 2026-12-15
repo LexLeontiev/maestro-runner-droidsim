@@ -5,13 +5,33 @@ import (
 	"time"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
+	"github.com/devicelab-dev/maestro-runner/pkg/flow"
 )
 
 // Fast settling (--settle-mode fast): a check whose "not there" answer is not
-// a failure (a when/while condition, an optional step, one scroll of
-// scrollUntilVisible) ends once the UI has settled instead of waiting out its
-// timeout. It is on only when the client implements core.SettleProbe and
-// reports it enabled (droidsim); every other client keeps Maestro's timing.
+// a failure ends once the UI has settled instead of waiting out its timeout.
+// Two kinds of check qualify: the when/while conditions the executor builds
+// (flow.BaseStep.SettleCondition) and the find in each scroll of
+// scrollUntilVisible. A step the flow marks `optional: true` does not: it may
+// wait for a popup that comes after a quiet pause. Settling is on only when
+// the client implements core.SettleProbe and reports it enabled (droidsim);
+// every other client keeps Maestro's timing.
+
+// beginSettle records whether step's optional finds may settle, and returns
+// the reset. Execute runs one step at a time per driver.
+func (d *Driver) beginSettle(step flow.Step) func() {
+	switch s := step.(type) {
+	case *flow.AssertVisibleStep:
+		d.settleStep = s.SettleCondition
+	case *flow.AssertNotVisibleStep:
+		d.settleStep = s.SettleCondition
+	case *flow.ScrollUntilVisibleStep:
+		d.settleStep = true
+	default:
+		d.settleStep = false
+	}
+	return func() { d.settleStep = false }
+}
 
 // settleProbe returns the client's settle probe when fast settling is on.
 func (d *Driver) settleProbe() core.SettleProbe {
@@ -25,18 +45,19 @@ func (d *Driver) settleProbe() core.SettleProbe {
 	return p
 }
 
-// optionalSettleContext bounds an optional find by the UI settling as well
-// as by ctx. A required find is returned unchanged: it waits for its element
-// as Maestro does, however still the screen is.
+// optionalSettleContext bounds an optional find of a settling step (see
+// beginSettle) by the UI settling as well as by ctx. Any other find is
+// returned unchanged: it waits for its element as Maestro does, however still
+// the screen is.
 func (d *Driver) optionalSettleContext(ctx context.Context, optional bool) (context.Context, context.CancelFunc) {
-	if !optional {
+	if !optional || !d.settleStep {
 		return ctx, func() {}
 	}
 	return core.SettleContext(ctx, d.settleProbe())
 }
 
-// absenceWait paces assertNotVisible's polling. With fast settling on and an
-// optional check, it polls faster and reports when the UI has settled with
+// absenceWait paces assertNotVisible's polling. With fast settling on and a
+// notVisible condition, it polls faster and reports when the UI has settled with
 // the element still there, which ends the check early.
 type absenceWait struct {
 	ctx      context.Context
@@ -46,7 +67,7 @@ type absenceWait struct {
 
 func (d *Driver) newAbsenceWait(optional bool, interval time.Duration) *absenceWait {
 	w := &absenceWait{stop: func() {}, interval: interval}
-	if !optional {
+	if !optional || !d.settleStep {
 		return w
 	}
 	p := d.settleProbe()

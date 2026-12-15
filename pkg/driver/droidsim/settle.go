@@ -2,9 +2,11 @@ package droidsim
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
-	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
 )
@@ -38,9 +40,15 @@ func (c *Client) SettleConfig() (core.SettleConfig, bool) {
 // a find polling in parallel shares that dump.
 const settleKey = "\x00settle"
 
+// errNoFinishedDraw keeps a sample from counting while the top window has not
+// finished a draw yet (an activity on its way in).
+var errNoFinishedDraw = errors.New("droidsim: top window has no finished draw")
+
 // SettleSample implements core.SettleProbe: a hash of the view tree (as the
 // UIAutomator XML the selectors match, which leaves out droidsim's counters
-// and other volatile fields) and the app's frame counters.
+// and other volatile fields) and of each window's identity, focus and
+// finished draws, plus the app's frame counters. While the top window has no
+// finished draw it reports an error, which never counts as settled.
 func (c *Client) SettleSample(ctx context.Context) (core.SettleSample, error) {
 	frames, err := c.frameCounters(ctx)
 	if err != nil {
@@ -52,13 +60,16 @@ func (c *Client) SettleSample(ctx context.Context) (core.SettleSample, error) {
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(s.xml))
+	if s.dump != nil {
+		if n := len(s.dump.Windows); n > 0 && s.dump.Windows[n-1].DrawsFinished == 0 {
+			return core.SettleSample{}, errNoFinishedDraw
+		}
+		for _, w := range s.dump.Windows {
+			_, _ = fmt.Fprintf(h, "\x00%s\x00%s\x00%d %t %t", w.Name, w.Title, w.DrawsFinished, w.Focused, w.HasWindowFocus)
+		}
+	}
 	return core.SettleSample{Tree: h.Sum64(), Frames: frames}, nil
 }
-
-var (
-	vsyncDelivered = regexp.MustCompile(`(?:^|\s)delivered=(\d+)`)
-	gpuSwaps       = regexp.MustCompile(`(?:^|\s)swaps=(\d+)`)
-)
 
 // frameCounters reads the vsync callbacks delivered to the app (one per
 // frame it asks for) and the renderer's buffer swaps (one per frame drawn).
@@ -75,16 +86,35 @@ func (c *Client) frameCounters(ctx context.Context) (string, error) {
 }
 
 // parseFrameCounters reduces the vsync and gpu replies to one comparable
-// string. A reply without its counter is an error: settling on the view
-// tree alone would miss a spinner.
+// string. Each reply is key=value tokens (vsync: "delivered=3
+// delivered_presenter=0 delivered_timer=3 ..."); a counter is the sum of the
+// tokens with exactly its key, over every line. A reply without its counter
+// is an error: settling on the view tree alone would miss a spinner.
 func parseFrameCounters(vsync, gpu string) (string, error) {
-	d := vsyncDelivered.FindStringSubmatch(vsync)
-	if d == nil {
+	d, ok := sumCounter(vsync, "delivered")
+	if !ok {
 		return "", fmt.Errorf("droidsim: vsync reply has no delivered counter: %q", vsync)
 	}
-	s := gpuSwaps.FindStringSubmatch(gpu)
-	if s == nil {
+	sw, ok := sumCounter(gpu, "swaps")
+	if !ok {
 		return "", fmt.Errorf("droidsim: gpu reply has no swaps counter: %q", gpu)
 	}
-	return "vsync=" + d[1] + " swaps=" + s[1], nil
+	return "vsync=" + strconv.FormatUint(d, 10) + " swaps=" + strconv.FormatUint(sw, 10), nil
+}
+
+// sumCounter adds up the key=N tokens of reply with exactly key.
+func sumCounter(reply, key string) (sum uint64, found bool) {
+	for _, tok := range strings.Fields(reply) {
+		k, v, ok := strings.Cut(tok, "=")
+		if !ok || k != key {
+			continue
+		}
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			continue
+		}
+		sum += n
+		found = true
+	}
+	return sum, found
 }

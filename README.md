@@ -183,7 +183,7 @@ maestro-runner --device 127.0.0.1:5584,emulator-5554 test flows/
 | `--android-target auto\|droidsim\|emulator` | which Android devices this run may use (env `MAESTRO_ANDROID_TARGET`) |
 | `--start-droidsim` | when no droidsim is connected, start instance(s) for the run and stop them after; one per `--parallel` slot |
 | `--emulator-tags a,b` | extra tags that mean "emulator only" for your project, e.g. `maps,payments` |
-| `--settle-mode auto\|maestro\|fast` | `fast` ends `when`/`while` checks and other optional finds once the UI has settled instead of at the timeout; `auto` (default) is fast on droidsim only (env `MAESTRO_SETTLE_MODE`, [details](docs/droidsim.md#settle-mode)) |
+| `--settle-mode auto\|maestro\|fast` | `fast` ends `when`/`while` conditions and each scroll's find once the UI has settled instead of at the timeout; `auto` (default) is fast on droidsim only (env `MAESTRO_SETTLE_MODE`, [details](docs/droidsim.md#settle-mode)) |
 | `MAESTRO_DROIDSIM_PORTS=5588-5598` | ports `--start-droidsim` may use (default even ports 5584–5598) |
 
 **What stays on an emulator** (tag those flows `emulator-only`): Google Play Services (Maps, fused location, most

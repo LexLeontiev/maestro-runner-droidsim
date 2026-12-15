@@ -41,6 +41,8 @@ func TestSettleModeFast(t *testing.T) {
 		{SettleFast, false, false},
 		{SettleMaestro, true, false},
 		{SettleMaestro, false, false},
+		{"", true, true}, // the zero value is auto
+		{"", false, false},
 	}
 	for _, tt := range tests {
 		if got := tt.mode.Fast(tt.supported); got != tt.want {
@@ -173,18 +175,16 @@ func TestSettleContextOff(t *testing.T) {
 	}
 }
 
-func TestSettleContextCancelStopsSampling(t *testing.T) {
+func TestSettleContextCancelWaitsForSampler(t *testing.T) {
 	p := &fakeProbe{on: true, cfg: SettleConfig{Window: time.Hour, Interval: 5 * ms}, next: func(n int) (SettleSample, error) {
 		return SettleSample{Tree: uint64(n)}, nil
 	}}
 	ctx, cancel := SettleContext(context.Background(), p)
 	time.Sleep(30 * ms)
-	cancel()
-	<-ctx.Done()
+	cancel() // returns once the sampler has stopped
 	if UISettled(ctx) {
 		t.Error("a cancelled context reads as settled")
 	}
-	time.Sleep(20 * ms)
 	p.mu.Lock()
 	n := p.n
 	p.mu.Unlock()
@@ -192,6 +192,6 @@ func TestSettleContextCancelStopsSampling(t *testing.T) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.n != n {
-		t.Errorf("still sampling after cancel: %d -> %d", n, p.n)
+		t.Errorf("still sampling after cancel returned: %d -> %d", n, p.n)
 	}
 }

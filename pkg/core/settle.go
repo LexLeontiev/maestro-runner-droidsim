@@ -38,9 +38,9 @@ func ParseSettleMode(s string) (SettleMode, error) {
 }
 
 // Fast reports whether m turns fast settling on for a driver; supported says
-// whether the driver can watch the UI settle.
+// whether the driver can watch the UI settle. The zero value means auto.
 func (m SettleMode) Fast(supported bool) bool {
-	return supported && (m == SettleFast || m == SettleAuto)
+	return supported && (m == SettleFast || m == SettleAuto || m == "")
 }
 
 // Defaults for fast settling.
@@ -135,7 +135,8 @@ func (t *SettleTracker) Reset() { t.have = false }
 // SettleContext returns a context that is cancelled, with ErrUISettled as
 // its cause, once probe reports the UI settled; parent's deadline stays the
 // upper bound. When probe is nil or fast settling is off, it returns parent
-// unchanged (with a no-op cancel). Call cancel when done to stop sampling.
+// unchanged (with a no-op cancel). Call cancel when done: it stops the
+// sampler and waits for it to return.
 func SettleContext(parent context.Context, probe SettleProbe) (context.Context, context.CancelFunc) {
 	if probe == nil {
 		return parent, func() {}
@@ -146,7 +147,9 @@ func SettleContext(parent context.Context, probe SettleProbe) (context.Context, 
 	}
 	cfg = cfg.withDefaults()
 	ctx, cancel := context.WithCancelCause(parent)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		tr := NewSettleTracker(cfg, time.Now())
 		tick := time.NewTicker(cfg.Interval)
 		defer tick.Stop()
@@ -168,7 +171,10 @@ func SettleContext(parent context.Context, probe SettleProbe) (context.Context, 
 			}
 		}
 	}()
-	return ctx, func() { cancel(context.Canceled) }
+	return ctx, func() {
+		cancel(context.Canceled)
+		<-done
+	}
 }
 
 // UISettled reports whether ctx ended because the UI settled.

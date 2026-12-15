@@ -84,6 +84,9 @@ type Driver struct {
 	// Keyboard auto-dismiss: set after inputText/inputRandom, checked on next tap/assert
 	lastStepWasInput bool
 
+	// settleStep: the running step's optional finds may end on a settled UI (settle.go)
+	settleStep bool
+
 	// typingDelayMs is the pause inserted after each character in keyPress-mode
 	// inputText (0 = type as fast as the device accepts). Set from an explicit
 	// --typing-frequency; unset it stays 0 so normal typing is not slowed.
@@ -219,6 +222,7 @@ func (d *Driver) SetWaitForIdleTimeout(ms int) error {
 // Execute runs a single step and returns the result.
 func (d *Driver) Execute(step flow.Step) *core.CommandResult {
 	start := time.Now()
+	defer d.beginSettle(step)()
 
 	var result *core.CommandResult
 	switch s := step.(type) {
@@ -496,9 +500,9 @@ func (d *Driver) findElementForTapWithContext(ctx context.Context, sel flow.Sele
 		select {
 		case <-ctx.Done():
 			if lastErr != nil {
-				return nil, nil, fmt.Errorf("%s: %w", ctx.Err(), lastErr)
+				return nil, nil, fmt.Errorf("%s: %w", context.Cause(ctx), lastErr)
 			}
-			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), ctx.Err())
+			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), context.Cause(ctx))
 		default:
 			// Step 1: Try clickable strategies first (fast path)
 			elem, info, err := d.tryFindTapTarget(clickableStrategies)
@@ -613,9 +617,9 @@ func (d *Driver) findElementWithContext(ctx context.Context, sel flow.Selector, 
 				}
 			}
 			if lastErr != nil {
-				return nil, nil, fmt.Errorf("%s: %w", ctx.Err(), lastErr)
+				return nil, nil, fmt.Errorf("%s: %w", context.Cause(ctx), lastErr)
 			}
-			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), ctx.Err())
+			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), context.Cause(ctx))
 		default:
 			// Try UiAutomator strategies
 			var elem *uiautomator2.Element
@@ -851,9 +855,9 @@ func (d *Driver) findElementRelativeWithContext(ctx context.Context, sel flow.Se
 		select {
 		case <-ctx.Done():
 			if lastErr != nil {
-				return nil, nil, fmt.Errorf("%s: %w", ctx.Err(), lastErr)
+				return nil, nil, fmt.Errorf("%s: %w", context.Cause(ctx), lastErr)
 			}
-			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), ctx.Err())
+			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), context.Cause(ctx))
 		default:
 			info, err := d.resolveRelativeSelector(sel)
 			if err == nil {
@@ -1158,9 +1162,9 @@ func (d *Driver) findElementByPageSourceWithContext(ctx context.Context, sel flo
 		select {
 		case <-ctx.Done():
 			if lastErr != nil {
-				return nil, nil, fmt.Errorf("%s: %w", ctx.Err(), lastErr)
+				return nil, nil, fmt.Errorf("%s: %w", context.Cause(ctx), lastErr)
 			}
-			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), ctx.Err())
+			return nil, nil, fmt.Errorf("element '%s' not found: %w", sel.Describe(), context.Cause(ctx))
 		default:
 			info, err := d.findElementByPageSourceOnceInternal(sel)
 			if err == nil {

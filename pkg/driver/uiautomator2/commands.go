@@ -910,7 +910,7 @@ func scrollPointsInRect(direction string, rectX, rectY, rectW, rectH int, percen
 // (which scrollUntilVisible should swallow and keep scrolling) from real
 // infrastructure failures that should propagate immediately.
 func isElementNotFoundError(err error) bool {
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, core.ErrUISettled) {
 		return true
 	}
 	msg := strings.ToLower(err.Error())

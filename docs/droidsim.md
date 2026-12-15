@@ -236,39 +236,56 @@ In the mixed run flow 11 ran on droidsim, flow 12 on the emulator, and the rest 
 "not there" ends.
 
 - `maestro` keeps Maestro's timing: such a check waits out its whole timeout.
-- `fast` (droidsim only) ends it once the UI has settled: the view tree is unchanged and no frame was drawn (droidsim's
-  `vsync` and `gpu` counters) for 250 ms, and at least 300 ms have passed since the check started. The original timeout
-  stays the upper bound, and a spinner or any other animation keeps the check waiting.
+- `fast` (droidsim only) ends it once the UI has settled. Settled means four things:
+  - the view tree and every window's focus and finished draws are unchanged;
+  - no frame was drawn (droidsim's `vsync` and `gpu` counters) for 250 ms;
+  - the top window has finished a draw;
+  - at least 300 ms have passed since the check started.
+
+  The original timeout stays the upper bound. A spinner or any other animation, or an activity on its way in, keeps
+  the check waiting. If the counters or the view dump cannot be read, the check never settles and waits out its
+  timeout.
 - `auto` (the default) is `fast` on droidsim and `maestro` on every other target: emulators, phones, iOS and web keep
   Maestro's timing.
 
-Fast settling covers the checks that may answer "not there" without failing the flow:
+Fast settling covers only the checks maestro-runner makes itself, whose "not there" answer is not a failure:
 
-- `when: visible:` / `notVisible:` in `runFlow`, `while:` in `repeat`, and other optional steps.
-- The find inside each iteration of `scrollUntilVisible` (the fling itself takes most of that time, so the gain there
+- the `visible:` / `notVisible:` condition of `when:` in `runFlow` and of `while:` in `repeat`;
+- the find inside each iteration of `scrollUntilVisible` (the fling itself takes most of that time, so the gain there
   is small).
 
-A required `assertVisible`, `assertNotVisible` or `tapOn` keeps Maestro's timing. Ending those early would only make a
-failing flow fail sooner, or fail an `assertNotVisible` whose element leaves a still screen later (a timer with no
-on-screen sign).
+Every step written in the flow keeps Maestro's timing, including `optional: true` steps: an optional `tapOn` may be
+waiting for a popup that comes after a quiet pause. A required `assertVisible`, `assertNotVisible` or `tapOn` keeps it
+too. Ending those early would only make a failing flow fail sooner, or fail an `assertNotVisible` whose element leaves a
+still screen later (a timer with no on-screen sign).
 
-That is also the one hazard of `fast`: an app that waits with nothing moving on screen (no spinner, no animation)
-looks settled. A `when: visible:` on what that wait produces can then resolve "not there" before it arrives. Show a
-progress indicator, use `extendedWaitUntil`, or run with `--settle-mode maestro`.
+The hazard of `fast` is an app that waits with nothing moving on screen: no spinner, no animation, no new frames. Such
+an app looks settled, so a condition can resolve on the screen as it stands before the wait ends:
+
+- a `when: visible:` on what the wait produces can answer "not there" before it arrives;
+- a `when: notVisible:` (or `while: visible:`) on static "Loading…" text can answer "still there" before it goes.
+
+Show a progress indicator while waiting, use `extendedWaitUntil` (its own wait, unaffected by settle mode), or run with
+`--settle-mode maestro`.
 
 ### Settle mode results
 
-The e2e suite (13 flows, flow 12 skipped) on one droidsim instance, 10 runs in `fast` and 3 in `maestro`, interleaved:
-every flow passed in every run (130 of 130 in `fast`). Wall time is the `maestro-runner test` run, median per flow.
+The e2e suite (13 flows, flow 12 skipped) on one droidsim instance, run interleaved: every flow passed in every run.
+
+- Before the launch-wait change: 10 runs in `fast` (130 of 130 flows passed) and 3 in `maestro`.
+- After it, and with settling limited to conditions and scroll finds: 4 runs in `fast` and 1 in `maestro`.
+
+Wall time is the `maestro-runner test` run, median per flow, from the second set of runs (the first set's suite times
+are in brackets).
 
 | Flow | `maestro` | `fast` |
 |------|-----------|--------|
-| 04_scroll_list (`scrollUntilVisible`) | 17.6 s | 14.7 s |
-| 10_repeat_retry (`repeat while`, optional steps) | 10.7 s | 4.5 s |
-| 13_delayed_ui (element appears after 1.5 s) | 4.9 s | 4.9 s |
-| 14_delayed_gone (element leaves after 1.5 s) | 10.5 s | 4.5 s |
+| 04_scroll_list (`scrollUntilVisible`) | 16.7 s | 13.8 s |
+| 10_repeat_retry (`repeat while`) | 9.8 s | 3.6 s |
+| 13_delayed_ui (element appears after 1.5 s) | 4.0 s | 4.0 s |
+| 14_delayed_gone (element leaves after 1.5 s) | 9.6 s | 3.6 s |
 | Other flows | same | same |
-| **Suite** | **61.2 s** | **46.2 s** (45.9–49.2 s) |
+| **Suite** | **49.3 s** (61.2 s) | **34.3 s** (46.2 s) |
 
 ## Unit tests
 
