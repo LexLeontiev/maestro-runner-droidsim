@@ -74,6 +74,7 @@ private fun App(onOpenLegacy: () -> Unit) {
         "stack1" -> StackScreen(1, "stack2") { screen = it }
         "stack2" -> StackScreen(2, "stack3") { screen = it }
         "stack3" -> StackScreen(3, null) { screen = it }
+        "delayed" -> DelayedScreen()
     }
 }
 
@@ -87,6 +88,7 @@ private fun HomeScreen(onOpenLegacy: () -> Unit, go: (String) -> Unit) {
         NavButton("Dialog", "nav_dialog") { go("dialog") }
         NavButton("Legacy View", "nav_legacy") { onOpenLegacy() }
         NavButton("Stack", "nav_stack") { go("stack1") }
+        NavButton("Delayed", "nav_delayed") { go("delayed") }
     }
 }
 

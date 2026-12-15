@@ -180,6 +180,12 @@ MAESTRO_RUNNER_NO_UPDATE_CHECK=1 to skip the check; on CI the notice is not prin
 			Usage:   "Fixed timeout in ms for when:/while: condition checks. Unset: as Maestro, 7s less the time since the last step (at least 1s). Override per condition with `timeout:`.",
 			EnvVars: []string{"MAESTRO_CONDITION_TIMEOUT"},
 		},
+		&cli.StringFlag{
+			Name:    "settle-mode",
+			Value:   "auto",
+			Usage:   "How checks for absence end (when:/while: conditions, optional steps, each scroll of scrollUntilVisible): maestro (wait out the timeout, as Maestro), fast (droidsim only: end once the UI has settled, no change and no frame drawn for 250ms), auto (fast on droidsim, maestro elsewhere)",
+			EnvVars: []string{"MAESTRO_SETTLE_MODE"},
+		},
 		&cli.IntFlag{
 			Name:    "find-timeout",
 			Usage:   "Default timeout in ms to find an element, for steps without their own timeout (unset: the driver default, 17000 on most drivers, as Maestro). Lower it, e.g. 3000, to make a wrong selector fail fast while writing flows. A flow's commandTimeout overrides it.",
@@ -617,6 +623,9 @@ type RunConfig struct {
 	// MAESTRO_NEW_COMMAND_TIMEOUT. See issue #124.
 	NewCommandTimeout int
 
+	// SettleMode is --settle-mode: how checks for absence end (core/settle.go).
+	SettleMode core.SettleMode
+
 	// Driver settings
 	WaitForIdleTimeout int    // Wait for device idle in ms (0 = disabled, default 200)
 	ConditionTimeout   int    // Default timeout (ms) for when:/while: condition checks (default 1000)
@@ -867,6 +876,11 @@ func runTest(c *cli.Context) error {
 	}
 
 	// Build run configuration
+	settleMode, err := core.ParseSettleMode(getString("settle-mode"))
+	if err != nil {
+		return err
+	}
+
 	cfg := &RunConfig{
 		FlowPaths:          c.Args().Slice(),
 		ConfigPath:         configPath,
@@ -900,6 +914,7 @@ func runTest(c *cli.Context) error {
 		NewCommandTimeout:  getInt("new-command-timeout"),
 		WaitForIdleTimeout: getInt("wait-for-idle-timeout"),
 		ConditionTimeout:   getInt("condition-timeout"),
+		SettleMode:         settleMode,
 		FindTimeout:        getInt("find-timeout"),
 		DisableAnimations:  getBool("disable-animations"),
 		Insecure:           getBool("insecure"),

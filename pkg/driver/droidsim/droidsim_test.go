@@ -27,6 +27,8 @@ type fakeSim struct {
 	dumps int
 	dump  []byte
 	gone  bool // force-stop removes the socket
+	// reply answers commands the switch below does not (settle_test.go).
+	reply func(line string) string
 }
 
 func newFakeSim(t *testing.T) *fakeSim {
@@ -81,6 +83,8 @@ func (f *fakeSim) serve(c net.Conn, ln net.Listener) {
 		payload = "\x89PNG\r\n\x1a\n"
 	case strings.HasPrefix(line, "am force-stop"):
 		f.gone = true
+	case f.reply != nil:
+		payload = f.reply(line)
 	}
 	gone := f.gone
 	f.mu.Unlock()

@@ -230,6 +230,46 @@ date from 2026-12-14, before them (1 s pause and `pm grant` calls on every launc
 In the mixed run flow 11 ran on droidsim, flow 12 on the emulator, and the rest were shared between them.
 `scrollUntilVisible` (flow 04, about 17 s) dominates the droidsim time.
 
+## Settle mode
+
+`--settle-mode auto|maestro|fast` (env `MAESTRO_SETTLE_MODE`, default `auto`) decides how a check whose answer is
+"not there" ends.
+
+- `maestro` keeps Maestro's timing: such a check waits out its whole timeout.
+- `fast` (droidsim only) ends it once the UI has settled: the view tree is unchanged and no frame was drawn (droidsim's
+  `vsync` and `gpu` counters) for 250 ms, and at least 300 ms have passed since the check started. The original timeout
+  stays the upper bound, and a spinner or any other animation keeps the check waiting.
+- `auto` (the default) is `fast` on droidsim and `maestro` on every other target: emulators, phones, iOS and web keep
+  Maestro's timing.
+
+Fast settling covers the checks that may answer "not there" without failing the flow:
+
+- `when: visible:` / `notVisible:` in `runFlow`, `while:` in `repeat`, and other optional steps.
+- The find inside each iteration of `scrollUntilVisible` (the fling itself takes most of that time, so the gain there
+  is small).
+
+A required `assertVisible`, `assertNotVisible` or `tapOn` keeps Maestro's timing. Ending those early would only make a
+failing flow fail sooner, or fail an `assertNotVisible` whose element leaves a still screen later (a timer with no
+on-screen sign).
+
+That is also the one hazard of `fast`: an app that waits with nothing moving on screen (no spinner, no animation)
+looks settled. A `when: visible:` on what that wait produces can then resolve "not there" before it arrives. Show a
+progress indicator, use `extendedWaitUntil`, or run with `--settle-mode maestro`.
+
+### Settle mode results
+
+The e2e suite (13 flows, flow 12 skipped) on one droidsim instance, 10 runs in `fast` and 3 in `maestro`, interleaved:
+every flow passed in every run (130 of 130 in `fast`). Wall time is the `maestro-runner test` run, median per flow.
+
+| Flow | `maestro` | `fast` |
+|------|-----------|--------|
+| 04_scroll_list (`scrollUntilVisible`) | 17.6 s | 14.7 s |
+| 10_repeat_retry (`repeat while`, optional steps) | 10.7 s | 4.5 s |
+| 13_delayed_ui (element appears after 1.5 s) | 4.9 s | 4.9 s |
+| 14_delayed_gone (element leaves after 1.5 s) | 10.5 s | 4.5 s |
+| Other flows | same | same |
+| **Suite** | **61.2 s** | **46.2 s** (45.9–49.2 s) |
+
 ## Unit tests
 
 No unit test needs a live device, except those behind the `droidsim_e2e` build tag:

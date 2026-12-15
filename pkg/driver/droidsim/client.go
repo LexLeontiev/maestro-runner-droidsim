@@ -54,6 +54,8 @@ type Client struct {
 	nextID    int
 	clipboard string
 	launchers map[string]string
+	settleOn  bool // fast settle mode (settle.go)
+	settleCfg core.SettleConfig
 }
 
 // snapshot is one view dump, converted and parsed.

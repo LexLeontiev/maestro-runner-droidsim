@@ -1,0 +1,26 @@
+appId: dev.maestrorunner.sample
+name: UI that goes away after a delay (settle mode must wait for it)
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_delayed
+# "Saving…" shows with a spinner for 1.5 s, then goes away. Fast settle mode
+# must not read the spinning screen as settled while it is still there.
+- tapOn: "Save"
+- runFlow:
+    when:
+      notVisible: "Saving…"
+    commands:
+      - tapOn: "Mark done"
+- assertVisible: "Done"
+- assertNotVisible: "Saving…"
+# A loop that ends on a condition: the last check (Done stays visible) is the
+# one fast settle mode shortens.
+- repeat:
+    times: 3
+    while:
+      notVisible: "Done"
+    commands:
+      - tapOn: "Save"
+- assertVisible: "Saved"

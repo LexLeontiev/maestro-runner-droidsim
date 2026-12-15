@@ -446,6 +446,8 @@ func (d *Driver) findTapCandidate(sel flow.Selector, optional bool, stepTimeoutM
 		timeout := d.calculateTimeout(optional, stepTimeoutMs)
 		ctx, cancel := context.WithTimeout(d.parentContext(), timeout)
 		defer cancel()
+		ctx, stopSettle := d.optionalSettleContext(ctx, optional)
+		defer stopSettle()
 		return d.findElementRelativeWithContext(ctx, sel)
 	}
 
@@ -464,6 +466,8 @@ func (d *Driver) findTapCandidate(sel flow.Selector, optional bool, stepTimeoutM
 		timeout := d.calculateTimeout(optional, stepTimeoutMs)
 		ctx, cancel := context.WithTimeout(d.parentContext(), timeout)
 		defer cancel()
+		ctx, stopSettle := d.optionalSettleContext(ctx, optional)
+		defer stopSettle()
 
 		return d.findElementForTapWithContext(ctx, sel)
 	}
@@ -559,6 +563,8 @@ func (d *Driver) findElementWithOptions(sel flow.Selector, optional bool, stepTi
 	timeout := d.calculateTimeout(optional, stepTimeoutMs)
 	ctx, cancel := context.WithTimeout(d.parentContext(), timeout)
 	defer cancel()
+	ctx, stopSettle := d.optionalSettleContext(ctx, optional)
+	defer stopSettle()
 
 	return d.findElementWithContext(ctx, sel, preferClickable, fastMode)
 }

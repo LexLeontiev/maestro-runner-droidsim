@@ -1,0 +1,26 @@
+appId: dev.maestrorunner.sample
+name: UI that appears after a delay (settle mode must wait for it)
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_delayed
+# A spinner runs for 1.5 s, then "Data loaded" appears. Fast settle mode must
+# not read the spinning screen as settled and skip this block.
+- tapOn: "Load data"
+- runFlow:
+    when:
+      visible: "Data loaded"
+    commands:
+      - tapOn: "Acknowledge"
+- assertVisible: "Acknowledged"
+# Nothing on screen moves for 1.5 s. A required check waits for its element in
+# every settle mode.
+- tapOn: "Load quietly"
+- assertVisible: "Quiet data loaded"
+# A condition on an element that is already there resolves at once.
+- runFlow:
+    when:
+      notVisible: "Not on this screen"
+    commands:
+      - assertVisible: "Delayed Screen"

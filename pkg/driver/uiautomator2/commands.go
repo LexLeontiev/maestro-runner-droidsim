@@ -351,7 +351,10 @@ func (d *Driver) assertNotVisible(step *flow.AssertNotVisibleStep) *core.Command
 	}
 
 	deadline := time.Now().Add(time.Duration(timeout) * time.Millisecond)
-	pollInterval := 500 * time.Millisecond
+	// An optional check (a when/while condition) may end early in fast
+	// settle mode, once the UI settles with the element still there.
+	wait := d.newAbsenceWait(step.IsOptional(), 500*time.Millisecond)
+	defer wait.stop()
 
 	for {
 		// Quick check if element exists (no waiting)
@@ -362,12 +365,12 @@ func (d *Driver) assertNotVisible(step *flow.AssertNotVisibleStep) *core.Command
 		}
 
 		// Element still visible - check if we've timed out
-		if time.Now().After(deadline) {
+		if time.Now().After(deadline) || wait.settled() {
 			return errorResult(fmt.Errorf("element is visible"), "Element should not be visible but was found")
 		}
 
 		// Wait before next check
-		time.Sleep(pollInterval)
+		wait.sleep()
 	}
 }
 
