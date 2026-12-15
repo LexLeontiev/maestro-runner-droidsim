@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/hero-record.png" width="100%" alt="4.4× faster: the same 10 Maestro flows take 26.1 s with maestro-runner on droidsim and 114.1 s with Maestro CLI on an emulator. 3 UI flows 12× faster, device start 0.6 s vs 16.4 s, about 14× less host memory">
+<img src="docs/media/hero-record.png" width="100%" alt="4.4× faster: the same 10 Maestro flows take 26.1 s with maestro-runner on droidsim and 114.1 s with Maestro CLI on an emulator. 4 UI flows 7× faster (10.5 s vs 73.4 s, the side-by-side recording below), device start 0.6 s vs 16.4 s, about 14× less host memory">
 
 # maestro-runner · droidsim edition
 
@@ -50,7 +50,7 @@ maestro-runner --start-droidsim test flows/     # starts droidsim if none is fre
 <p align="center"><sub>Recorded 2026-12-15 with flows 03_form_input, 05_dialog, 07_back_stack and 10_repeat_retry, default settings
 (settle mode on): droidsim <b>10.5 s</b> · maestro-runner + emulator <b>30.2 s</b> · Maestro CLI + emulator <b>73.4 s</b>
 (7× faster) · <a href="docs/media/side-by-side.mp4">MP4</a>. These timings are whole-command wall clock from this recording,
-including process start; the hero's 12× comes from the <a href="#benchmark">benchmark</a>'s flows 03, 05 and 07.</sub></p>
+including process start; the hero's 7× tile is this recording.</sub></p>
 
 ## Why this fork
 
