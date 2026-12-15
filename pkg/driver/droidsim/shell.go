@@ -192,6 +192,9 @@ func (s *Shell) Shell(cmd string) (string, error) {
 	if strings.ContainsAny(c, "|;&><`$") {
 		return "", errUnsupported("the shell command `" + c + "`")
 	}
+	if isPermissionChange(f) {
+		return "", nil
+	}
 	return s.raw.Shell(c)
 }
 

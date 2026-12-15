@@ -1217,7 +1217,7 @@ func (d *Driver) launchApp(step *flow.LaunchAppStep) *core.CommandResult {
 		if err := d.client.LaunchApp(appID, arguments); err != nil {
 			logger.Warn("launchApp via server failed for %s: %v — falling back to shell commands", appID, err)
 		} else {
-			time.Sleep(1 * time.Second)
+			time.Sleep(pauseAfterLaunch(d.client))
 			return successResult(fmt.Sprintf("Launched app: %s", appID), nil)
 		}
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 // LaunchApp starts appID's launcher activity with `am start -W -n` and waits
-// until its window is drawn and answering on the control socket.
+// until its window is drawn, answering on the control socket and settled.
 func (c *Client) LaunchApp(appID string, arguments map[string]interface{}) error {
 	comp, err := c.Launcher(appID)
 	if err != nil {
@@ -27,7 +27,11 @@ func (c *Client) LaunchApp(appID string, arguments map[string]interface{}) error
 		return fmt.Errorf("droidsim: %s: %s", cmd, strings.TrimSpace(out))
 	}
 	c.Invalidate()
-	return c.WaitForApp(appID, c.LaunchTimeout)
+	if err := c.WaitForApp(appID, c.LaunchTimeout); err != nil {
+		return err
+	}
+	c.awaitFirstFrame()
+	return nil
 }
 
 // WaitForApp waits until appID has a drawn window on the control socket.

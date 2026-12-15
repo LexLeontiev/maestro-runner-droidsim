@@ -151,6 +151,30 @@ Other limits:
 Anything not listed that fails on droidsim is a bug to report. Anything listed here that starts working in a later
 version is a documentation change, not a code change.
 
+## Launch timing
+
+On droidsim `launchApp` takes about 0.65 s for the sample app, most of it the app process starting. It does two
+things differently from other Android targets:
+
+- No fixed 1 s pause after the launch. It waits until the app's first screen is settled instead: the view tree and the
+  frame counters unchanged for 150 ms, for at most 1 s. An app that animates on its first screen waits the full second.
+- No `pm grant` or `pm revoke` calls. droidsim grants every permission and ignores revoke, so `permissions` changes
+  nothing there.
+
+Median of 5 launches per run, two runs each, on an M-series Mac (milliseconds):
+
+| Phase | `clearState: true`, before | after | without clear, before | after |
+|-------|---------------------------:|------:|----------------------:|------:|
+| stop the app | 45 | 45 | 40 | 40 |
+| `pm clear` | 25 | 27 | - | - |
+| `pm grant` (27 calls) | 220 | 0 | 225 | 0 |
+| `pm path` and other lookups | 8 | 18 | - | - |
+| `am start -W` | 375 | 375 | 376 | 398 |
+| wait for the first drawn window | 5 | 5 | 5 | 5 |
+| fixed pause | 1000 | 0 | 1000 | 0 |
+| wait for a settled first screen | 0 | 196 | 0 | 197 |
+| **total** | **1678** | **665** | **1643** | **640** |
+
 ## Parallel runs
 
 Each droidsim instance needs its own port and its own instance name. maestro-runner uses `droidsim-<port>`.
