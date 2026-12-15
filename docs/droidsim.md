@@ -127,8 +127,8 @@ Maestro commands and selectors that droidsim does not support (the step fails wi
 
 Things that behave differently on droidsim:
 
-- No permission dialogs: permissions are pre-granted and `pm revoke` is ignored. Flows that tap through a permission
-  dialog belong on an emulator.
+- No permission dialogs: every permission is granted, and `deny` or `unset` is ignored with a warning. Flows that tap
+  through a permission dialog, or need a denied permission, belong on an emulator.
 - One app per instance: no other apps, Settings or browser. Deep links that need another app stay on an emulator.
 - No soft keyboard (input comes from the host): `hideKeyboard` is a no-op.
 - `killApp` is the same as `stopApp` (force-stop through the control socket).
@@ -153,27 +153,37 @@ version is a documentation change, not a code change.
 
 ## Launch timing
 
-On droidsim `launchApp` takes about 0.65 s for the sample app, most of it the app process starting. It does two
-things differently from other Android targets:
+On droidsim `launchApp` takes about 0.75 s for the sample app, more than half of it the app process starting. It does
+two things differently from other Android targets:
 
 - No fixed 1 s pause after the launch. It waits until the app's first screen is settled instead: the view tree and the
-  frame counters unchanged for 150 ms, for at most 1 s. An app that animates on its first screen waits the full second.
-- No `pm grant` or `pm revoke` calls. droidsim grants every permission and ignores revoke, so `permissions` changes
-  nothing there.
+  frame counters unchanged for 250 ms, for at most 1 s. An app that animates on its first screen waits the full second.
+- No `pm grant` or `pm revoke` calls. droidsim grants every permission and ignores revoke. `permissions` entries set to
+  `allow` are already true; `deny` and `unset` (also through `setPermissions`) do nothing, and the run logs
+  `droidsim grants all permissions; deny/unset ignored` once. Run flows that depend on a denied permission on an
+  emulator.
 
-Median of 5 launches per run, two runs each, on an M-series Mac (milliseconds):
+**Limitation:** quiet is not the same as ready. A splash screen that stays still for longer than the quiet window counts
+as settled, and `launchApp` returns while the app is still loading. Later steps wait for their elements as usual, so
+this matters mostly to steps that do not wait, such as `takeScreenshot` or an `optional` tap. Add an
+`extendedWaitUntil` on the first real screen, or widen the window with `MAESTRO_DROIDSIM_LAUNCH_QUIET_MS`
+(milliseconds, default 250). A window over 500 ms raises the 1 s limit to twice the window; `0` skips the wait.
+
+Median of 5 launches per run, five runs each, median of the run medians, on an M-series Mac (milliseconds, measured
+2026-12-15). `am start -W` is the app process starting; it swings between 380 and 600 ms with machine load, in both
+columns.
 
 | Phase | `clearState: true`, before | after | without clear, before | after |
 |-------|---------------------------:|------:|----------------------:|------:|
-| stop the app | 45 | 45 | 40 | 40 |
-| `pm clear` | 25 | 27 | - | - |
-| `pm grant` (27 calls) | 220 | 0 | 225 | 0 |
-| `pm path` and other lookups | 8 | 18 | - | - |
-| `am start -W` | 375 | 375 | 376 | 398 |
+| stop the app | 28 | 28 | 42 | 27 |
+| `pm clear` | 11 | 12 | - | - |
+| `pm grant` (27 calls) | 221 | 0 | 237 | 0 |
+| `pm path` and other lookups | 8 | 11 | - | - |
+| `am start -W` | 395 | 391 | 520 | 401 |
 | wait for the first drawn window | 5 | 5 | 5 | 5 |
 | fixed pause | 1000 | 0 | 1000 | 0 |
-| wait for a settled first screen | 0 | 196 | 0 | 197 |
-| **total** | **1678** | **665** | **1643** | **640** |
+| wait for a settled first screen | 0 | 293 | 0 | 293 |
+| **total** | **1698** | **766** | **1786** | **725** |
 
 ## Parallel runs
 
@@ -207,17 +217,18 @@ scripts/e2e.sh --target emulator --device emulator-5554
 
 The 12 flows, measured on an M-series Mac (wall time of `scripts/e2e.sh`, including the Go build and APK install;
 droidsim also includes starting and stopping the instance). Flow 11 is droidsim-only and flow 12 emulator-only, so each
-target runs 11 and skips one.
+target runs 11 and skips one. The droidsim row was measured on 2026-12-15, with the current launch waits; the other rows
+date from 2026-12-14, before them (1 s pause and `pm grant` calls on every launch).
 
 | Target | Driver | Passed | Skipped | Wall time |
 |--------|--------|--------|---------|-----------|
-| droidsim (port 5594) | droidsim | 11 | 1 (12) | 48 s |
+| droidsim (port 5588) | droidsim | 11 | 1 (12) | 39 s |
 | emulator (API 36, `pixel` AVD) | devicelab (default) | 11 | 1 (11) | 70 s |
 | emulator (API 36, `pixel` AVD) | uiautomator2 | 11 | 1 (11) | 90 s |
 | droidsim + emulator, `--parallel 2` | droidsim / devicelab | 12 | 0 | 37 s |
 
 In the mixed run flow 11 ran on droidsim, flow 12 on the emulator, and the rest were shared between them.
-`scrollUntilVisible` (flow 04, about 18 s) dominates the droidsim time.
+`scrollUntilVisible` (flow 04, about 17 s) dominates the droidsim time.
 
 ## Unit tests
 

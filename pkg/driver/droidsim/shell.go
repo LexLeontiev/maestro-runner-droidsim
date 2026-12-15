@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
@@ -20,6 +21,8 @@ import (
 type Shell struct {
 	raw    droidsim.Shell
 	client *Client
+
+	revokeWarned sync.Once
 
 	// StopTimeout bounds the wait for an app to exit after a stop.
 	StopTimeout time.Duration
@@ -166,7 +169,6 @@ func (s *Shell) Shell(cmd string) (string, error) {
 	// Location: the Appium settings app is not needed; the fake
 	// LocationManager takes the fix directly.
 	case strings.HasPrefix(c, "appops set io.appium.settings"),
-		strings.HasPrefix(c, "pm grant io.appium.settings"),
 		strings.HasPrefix(c, "am stopservice io.appium.settings"):
 		return "", nil
 	case (strings.HasPrefix(c, "am start-foreground-service") || strings.HasPrefix(c, "am startservice")) &&
@@ -193,6 +195,7 @@ func (s *Shell) Shell(cmd string) (string, error) {
 		return "", errUnsupported("the shell command `" + c + "`")
 	}
 	if isPermissionChange(f) {
+		s.changePermission(f)
 		return "", nil
 	}
 	return s.raw.Shell(c)
