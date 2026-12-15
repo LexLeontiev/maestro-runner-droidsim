@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">maestro-runner + droidsim vs Maestro CLI + emulator</title>
+  <desc id="d">Same 10 Maestro flows: 26.1 s vs 114.1 s (4.4x faster; 35.3 s, 3.2x, with --settle-mode maestro). 3 UI flows: 3.5 s vs 43.3 s (12x faster). Device start: 0.6 s vs 16.4 s cold boot. Host memory: 0.48 GB vs 6.6 GB (about 14x less).</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B0D12"/>
+      <stop offset="1" stop-color="#141925"/>
+    </linearGradient>
+    <linearGradient id="win" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF9F0A"/>
+      <stop offset="1" stop-color="#FFD60A"/>
+    </linearGradient>
+    <pattern id="chk" width="18" height="18" patternUnits="userSpaceOnUse">
+      <rect width="18" height="18" fill="#FFFFFF"/>
+      <rect width="9" height="9" fill="#0B0D12"/>
+      <rect x="9" y="9" width="9" height="9" fill="#0B0D12"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#bg)"/>
+
+  <!-- hero number -->
+  <text x="50" y="186" font-size="176" font-weight="900" fill="#FFD60A" letter-spacing="-6">4.4×</text>
+  <text x="456" y="122" font-size="76" font-weight="900" fill="#FFFFFF" letter-spacing="1">FASTER</text>
+  <text x="458" y="176" font-size="32" font-weight="600" fill="#9AA4B8">same 10 Maestro flows on Android*</text>
+
+  <!-- race lanes: 0..114.1 s mapped to x 56..1224 -->
+  <rect x="56" y="226" width="1168" height="64" rx="10" fill="#FFFFFF" fill-opacity="0.04"/>
+  <rect x="56" y="226" width="267" height="64" rx="10" fill="url(#win)"/>
+  <text x="76" y="274" font-size="46" font-weight="900" fill="#0B0D12">26.1 s</text>
+  <text x="368" y="268" font-size="27" font-weight="800" fill="#FFD60A">maestro-runner + droidsim</text>
+
+  <rect x="56" y="304" width="1168" height="64" rx="10" fill="#465064"/>
+  <text x="76" y="346" font-size="27" font-weight="700" fill="#E3E8F2">Maestro CLI + emulator</text>
+  <text x="1204" y="352" font-size="46" font-weight="900" fill="#E3E8F2" text-anchor="end">114.1 s</text>
+
+  <!-- finish line -->
+  <rect x="323" y="212" width="18" height="90" fill="url(#chk)"/>
+
+  <!-- stat tiles -->
+  <g>
+    <rect x="56" y="404" width="373" height="182" rx="16" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+    <text x="78" y="482" font-size="78" font-weight="900" fill="#FFD60A" letter-spacing="-2">12×</text>
+    <text x="228" y="450" font-size="28" font-weight="800" fill="#FFFFFF">faster</text>
+    <text x="228" y="482" font-size="24" font-weight="600" fill="#9AA4B8">3 UI flows</text>
+    <rect x="78" y="508" width="230" height="18" rx="5" fill="#465064"/>
+    <text x="320" y="525" font-size="24" font-weight="700" fill="#B5BECF">43.3 s</text>
+    <rect x="78" y="540" width="19" height="18" rx="5" fill="#FFD60A"/>
+    <text x="109" y="557" font-size="24" font-weight="800" fill="#FFD60A">3.5 s</text>
+  </g>
+
+  <g>
+    <rect x="453" y="404" width="373" height="182" rx="16" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+    <text x="475" y="482" font-size="78" font-weight="900" fill="#FFD60A" letter-spacing="-2">0.6 s</text>
+    <text x="660" y="450" font-size="28" font-weight="800" fill="#FFFFFF">device</text>
+    <text x="660" y="482" font-size="28" font-weight="800" fill="#FFFFFF">start</text>
+    <rect x="475" y="508" width="230" height="18" rx="5" fill="#465064"/>
+    <text x="717" y="525" font-size="24" font-weight="700" fill="#B5BECF">16.4 s</text>
+    <rect x="475" y="540" width="10" height="18" rx="5" fill="#FFD60A"/>
+    <text x="497" y="557" font-size="24" font-weight="800" fill="#FFD60A">0.6 s</text>
+  </g>
+
+  <g>
+    <rect x="851" y="404" width="373" height="182" rx="16" fill="#FFFFFF" fill-opacity="0.05" stroke="#FFFFFF" stroke-opacity="0.10"/>
+    <text x="873" y="482" font-size="78" font-weight="900" fill="#FFD60A" letter-spacing="-2">~14×</text>
+    <text x="1062" y="450" font-size="28" font-weight="800" fill="#FFFFFF">less</text>
+    <text x="1062" y="482" font-size="28" font-weight="800" fill="#FFFFFF">RAM</text>
+    <rect x="873" y="508" width="230" height="18" rx="5" fill="#465064"/>
+    <text x="1115" y="525" font-size="24" font-weight="700" fill="#B5BECF">6.6 GB</text>
+    <rect x="873" y="540" width="17" height="18" rx="5" fill="#FFD60A"/>
+    <text x="902" y="557" font-size="24" font-weight="800" fill="#FFD60A">0.48 GB</text>
+  </g>
+
+  <text x="56" y="618" font-size="17" fill="#7C879B">M-series Mac · same app, same flows · median of 3 · *3.2× (35.3 s) with --settle-mode maestro</text>
+  <text x="1224" y="618" font-size="17" fill="#7C879B" text-anchor="end">emulator: 16.4 s cold boot, 4 s from a snapshot</text>
+</svg>

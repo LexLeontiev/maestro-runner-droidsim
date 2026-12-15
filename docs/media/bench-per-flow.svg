@@ -1,75 +1,103 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 551" width="600" height="551" role="img" aria-label="Per-flow wall time for the three setups"><title>Per-flow wall time for the three setups</title><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 712" width="600" height="712" role="img" aria-label="Per-flow wall time for the four setups"><title>Per-flow wall time for the four setups</title><style>
 .t{fill:#191919}.s{fill:#666666}.g{stroke:#e3e3e3}
-.c1{fill:#257de0}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
+.c1{fill:#257de0}.c4{fill:#8a6fd6}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
 @media (prefers-color-scheme: dark){
 .t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#333333}
-.c1{fill:#338ced}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
+.c1{fill:#338ced}.c4{fill:#9d85e3}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
 text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
 </style><text class="t" x="0" y="22" font-size="18" font-weight="700">Per flow (seconds, median of 3)</text><text class="s" x="0" y="44" font-size="13">Lower is better</text>
 <rect class="c1" x="0" y="58" width="12" height="12" rx="3"/><text class="t" x="18" y="69" font-size="13">maestro-runner + droidsim</text>
-<rect class="c2" x="200" y="58" width="12" height="12" rx="3"/><text class="t" x="218" y="69" font-size="13">maestro-runner + emulator</text>
-<rect class="c3" x="400" y="58" width="12" height="12" rx="3"/><text class="t" x="418" y="69" font-size="13">Maestro CLI + emulator</text>
-<text class="t" x="158" y="114" text-anchor="end" font-size="13.5">01 launch + clearState</text>
-<path class="c1" d="M170,92 h25.6875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-25.6875 z"/>
-<text class="s" x="204.6875" y="101.5" font-size="11">2.0</text>
-<path class="c2" d="M170,105 h25.6875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-25.6875 z"/>
-<text class="s" x="204.6875" y="114.5" font-size="11">2.0</text>
-<path class="c3" d="M170,118 h37.5625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-37.5625 z"/>
-<text class="s" x="216.5625" y="127.5" font-size="11">2.8</text>
-<text class="t" x="158" y="165" text-anchor="end" font-size="13.5">03 form input</text>
-<path class="c1" d="M170,143 h34.59375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-34.59375 z"/>
-<text class="s" x="213.59375" y="152.5" font-size="11">2.6</text>
-<path class="c2" d="M170,156 h147.40624999999997 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-147.40624999999997 z"/>
-<text class="s" x="326.40625" y="165.5" font-size="11">10.2</text>
-<path class="c3" d="M170,169 h374.515625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-374.515625 z"/>
-<text class="s" x="553.515625" y="178.5" font-size="11">25.5</text>
-<text class="t" x="158" y="216" text-anchor="end" font-size="13.5">04 scroll long list</text>
-<path class="c1" d="M170,194 h263.1875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-263.1875 z"/>
-<text class="s" x="442.1875" y="203.5" font-size="11">18.0</text>
-<path class="c2" d="M170,207 h376.0 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-376.0 z"/>
-<text class="s" x="555.0" y="216.5" font-size="11">25.6</text>
-<path class="c3" d="M170,220 h335.921875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-335.921875 z"/>
-<text class="s" x="514.921875" y="229.5" font-size="11">22.9</text>
-<text class="t" x="158" y="267" text-anchor="end" font-size="13.5">05 dialog</text>
-<path class="c1" d="M170,245 h27.171875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-27.171875 z"/>
-<text class="s" x="206.171875" y="254.5" font-size="11">2.1</text>
-<path class="c2" d="M170,258 h82.09375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-82.09375 z"/>
-<text class="s" x="261.09375" y="267.5" font-size="11">5.8</text>
-<path class="c3" d="M170,271 h212.71875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-212.71875 z"/>
-<text class="s" x="391.71875" y="280.5" font-size="11">14.6</text>
-<text class="t" x="158" y="318" text-anchor="end" font-size="13.5">06 legacy View UI</text>
-<path class="c1" d="M170,296 h31.625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-31.625 z"/>
-<text class="s" x="210.625" y="305.5" font-size="11">2.4</text>
-<path class="c2" d="M170,309 h77.640625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-77.640625 z"/>
-<text class="s" x="256.640625" y="318.5" font-size="11">5.5</text>
-<path class="c3" d="M170,322 h197.875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-197.875 z"/>
-<text class="s" x="376.875" y="331.5" font-size="11">13.6</text>
-<text class="t" x="158" y="369" text-anchor="end" font-size="13.5">07 back stack</text>
-<path class="c1" d="M170,347 h27.171875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-27.171875 z"/>
-<text class="s" x="206.171875" y="356.5" font-size="11">2.1</text>
-<path class="c2" d="M170,360 h46.46875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-46.46875 z"/>
-<text class="s" x="225.46875" y="369.5" font-size="11">3.4</text>
-<path class="c3" d="M170,373 h117.71874999999997 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-117.71874999999997 z"/>
-<text class="s" x="296.71875" y="382.5" font-size="11">8.2</text>
-<text class="t" x="158" y="420" text-anchor="end" font-size="13.5">08 subflow + env</text>
-<path class="c1" d="M170,398 h25.6875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-25.6875 z"/>
-<text class="s" x="204.6875" y="407.5" font-size="11">2.0</text>
-<path class="c2" d="M170,411 h30.140624999999993 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-30.140624999999993 z"/>
-<text class="s" x="209.140625" y="420.5" font-size="11">2.3</text>
-<path class="c3" d="M170,424 h49.4375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-49.4375 z"/>
-<text class="s" x="228.4375" y="433.5" font-size="11">3.6</text>
-<text class="t" x="158" y="471" text-anchor="end" font-size="13.5">09 JavaScript</text>
-<path class="c1" d="M170,449 h28.65625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-28.65625 z"/>
-<text class="s" x="207.65625" y="458.5" font-size="11">2.2</text>
-<path class="c2" d="M170,462 h56.859374999999986 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-56.859374999999986 z"/>
-<text class="s" x="235.859375" y="471.5" font-size="11">4.1</text>
-<path class="c3" d="M170,475 h123.65625 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-123.65625 z"/>
-<text class="s" x="302.65625" y="484.5" font-size="11">8.6</text>
-<text class="t" x="158" y="522" text-anchor="end" font-size="13.5">10 repeat / retry</text>
-<path class="c1" d="M170,500 h157.796875 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-157.796875 z"/>
-<text class="s" x="336.796875" y="509.5" font-size="11">10.9</text>
-<path class="c2" d="M170,513 h186.0 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-186.0 z"/>
-<text class="s" x="365.0" y="522.5" font-size="11">12.8</text>
-<path class="c3" d="M170,526 h341.859375 a4,4 0 0 1 4,4 v3 a4,4 0 0 1 -4,4 h-341.859375 z"/>
-<text class="s" x="520.859375" y="535.5" font-size="11">23.3</text>
-<line class="g" x1="170" y1="88" x2="170" y2="541" stroke-width="1"/></svg>
+<rect class="c4" x="280" y="58" width="12" height="12" rx="3"/><text class="t" x="298" y="69" font-size="13">droidsim, --settle-mode maestro</text>
+<rect class="c2" x="0" y="78" width="12" height="12" rx="3"/><text class="t" x="18" y="89" font-size="13">maestro-runner + emulator</text>
+<rect class="c3" x="280" y="78" width="12" height="12" rx="3"/><text class="t" x="298" y="89" font-size="13">Maestro CLI + emulator</text>
+<text class="t" x="158" y="139" text-anchor="end" font-size="13.5">01 launch + clearState</text>
+<path class="c1" d="M170,112 h7.591096455070073 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-7.591096455070073 z"/>
+<text class="s" x="186.59109645507007" y="121.5" font-size="11">0.7</text>
+<path class="c4" d="M170,124 h7.434460016488044 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-7.434460016488044 z"/>
+<text class="s" x="186.43446001648803" y="133.5" font-size="11">0.7</text>
+<path class="c2" d="M170,136 h10.097279472382521 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-10.097279472382521 z"/>
+<text class="s" x="189.09727947238252" y="145.5" font-size="11">0.9</text>
+<path class="c3" d="M170,148 h21.688375927452594 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-21.688375927452594 z"/>
+<text class="s" x="200.6883759274526" y="157.5" font-size="11">1.6</text>
+<text class="t" x="158" y="199" text-anchor="end" font-size="13.5">02 counter + screenshot</text>
+<path class="c1" d="M170,172 h12.446826051112943 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.446826051112943 z"/>
+<text class="s" x="191.44682605111294" y="181.5" font-size="11">1.1</text>
+<path class="c4" d="M170,184 h12.133553173948886 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.133553173948886 z"/>
+<text class="s" x="191.13355317394888" y="193.5" font-size="11">1.0</text>
+<path class="c2" d="M170,196 h44.55729596042869 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-44.55729596042869 z"/>
+<text class="s" x="223.5572959604287" y="205.5" font-size="11">3.1</text>
+<path class="c3" d="M170,208 h113.63396537510303 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-113.63396537510303 z"/>
+<text class="s" x="292.633965375103" y="217.5" font-size="11">7.5</text>
+<text class="t" x="158" y="259" text-anchor="end" font-size="13.5">03 form input</text>
+<path class="c1" d="M170,232 h18.24237427864798 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-18.24237427864798 z"/>
+<text class="s" x="197.242374278648" y="241.5" font-size="11">1.4</text>
+<path class="c4" d="M170,244 h18.399010717230006 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-18.399010717230006 z"/>
+<text class="s" x="197.39901071723" y="253.5" font-size="11">1.4</text>
+<path class="c2" d="M170,256 h111.7543281121187 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-111.7543281121187 z"/>
+<text class="s" x="290.7543281121187" y="265.5" font-size="11">7.4</text>
+<path class="c3" d="M170,268 h363.1558120362737 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-363.1558120362737 z"/>
+<text class="s" x="542.1558120362737" y="277.5" font-size="11">23.4</text>
+<text class="t" x="158" y="319" text-anchor="end" font-size="13.5">04 scroll long list</text>
+<path class="c1" d="M170,292 h209.80873866446825 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-209.80873866446825 z"/>
+<text class="s" x="388.80873866446825" y="301.5" font-size="11">13.7</text>
+<path class="c4" d="M170,304 h257.5828524319868 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-257.5828524319868 z"/>
+<text class="s" x="436.5828524319868" y="313.5" font-size="11">16.7</text>
+<path class="c2" d="M170,316 h376.0 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-376.0 z"/>
+<text class="s" x="555.0" y="325.5" font-size="11">24.3</text>
+<path class="c3" d="M170,328 h232.5210222588623 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-232.5210222588623 z"/>
+<text class="s" x="411.52102225886233" y="337.5" font-size="11">15.1</text>
+<text class="t" x="158" y="379" text-anchor="end" font-size="13.5">05 dialog</text>
+<path class="c1" d="M170,352 h12.133553173948886 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.133553173948886 z"/>
+<text class="s" x="191.13355317394888" y="361.5" font-size="11">1.0</text>
+<path class="c4" d="M170,364 h12.290189612530913 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.290189612530913 z"/>
+<text class="s" x="191.29018961253092" y="373.5" font-size="11">1.0</text>
+<path class="c2" d="M170,376 h61.78730420445177 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-61.78730420445177 z"/>
+<text class="s" x="240.78730420445177" y="385.5" font-size="11">4.2</text>
+<path class="c3" d="M170,388 h195.08491343775762 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-195.08491343775762 z"/>
+<text class="s" x="374.0849134377576" y="397.5" font-size="11">12.7</text>
+<text class="t" x="158" y="439" text-anchor="end" font-size="13.5">06 legacy View UI</text>
+<path class="c1" d="M170,412 h17.45919208573784 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-17.45919208573784 z"/>
+<text class="s" x="196.45919208573784" y="421.5" font-size="11">1.4</text>
+<path class="c4" d="M170,424 h16.6760098928277 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-16.6760098928277 z"/>
+<text class="s" x="195.6760098928277" y="433.5" font-size="11">1.3</text>
+<path class="c2" d="M170,436 h67.58285243198681 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-67.58285243198681 z"/>
+<text class="s" x="246.5828524319868" y="445.5" font-size="11">4.6</text>
+<path class="c3" d="M170,448 h179.57790601813684 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-179.57790601813684 z"/>
+<text class="s" x="358.57790601813684" y="457.5" font-size="11">11.7</text>
+<text class="t" x="158" y="499" text-anchor="end" font-size="13.5">07 back stack</text>
+<path class="c1" d="M170,472 h12.760098928277 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.760098928277 z"/>
+<text class="s" x="191.760098928277" y="481.5" font-size="11">1.1</text>
+<path class="c4" d="M170,484 h12.760098928277 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.760098928277 z"/>
+<text class="s" x="191.760098928277" y="493.5" font-size="11">1.1</text>
+<path class="c2" d="M170,496 h37.50865622423743 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-37.50865622423743 z"/>
+<text class="s" x="216.50865622423743" y="505.5" font-size="11">2.6</text>
+<path class="c3" d="M170,508 h107.68178070898598 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-107.68178070898598 z"/>
+<text class="s" x="286.68178070898597" y="517.5" font-size="11">7.1</text>
+<text class="t" x="158" y="559" text-anchor="end" font-size="13.5">08 subflow + env</text>
+<path class="c1" d="M170,532 h8.68755152514427 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-8.68755152514427 z"/>
+<text class="s" x="187.68755152514427" y="541.5" font-size="11">0.8</text>
+<path class="c4" d="M170,544 h8.844187963726297 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-8.844187963726297 z"/>
+<text class="s" x="187.84418796372628" y="553.5" font-size="11">0.8</text>
+<path class="c2" d="M170,556 h23.411376751854903 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-23.411376751854903 z"/>
+<text class="s" x="202.4113767518549" y="565.5" font-size="11">1.8</text>
+<path class="c3" d="M170,568 h47.22011541632316 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-47.22011541632316 z"/>
+<text class="s" x="226.22011541632315" y="577.5" font-size="11">3.3</text>
+<text class="t" x="158" y="619" text-anchor="end" font-size="13.5">09 JavaScript</text>
+<path class="c1" d="M170,592 h11.82028029678483 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-11.82028029678483 z"/>
+<text class="s" x="190.82028029678483" y="601.5" font-size="11">1.0</text>
+<path class="c4" d="M170,604 h12.133553173948886 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-12.133553173948886 z"/>
+<text class="s" x="191.13355317394888" y="613.5" font-size="11">1.0</text>
+<path class="c2" d="M170,616 h49.72629843363561 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-49.72629843363561 z"/>
+<text class="s" x="228.7262984336356" y="625.5" font-size="11">3.4</text>
+<path class="c3" d="M170,628 h105.17559769167353 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-105.17559769167353 z"/>
+<text class="s" x="284.17559769167354" y="637.5" font-size="11">7.0</text>
+<text class="t" x="158" y="679" text-anchor="end" font-size="13.5">10 repeat / retry</text>
+<path class="c1" d="M170,652 h52.70239076669415 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-52.70239076669415 z"/>
+<text class="s" x="231.70239076669415" y="661.5" font-size="11">3.6</text>
+<path class="c4" d="M170,664 h149.03380049464138 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-149.03380049464138 z"/>
+<text class="s" x="328.03380049464135" y="673.5" font-size="11">9.8</text>
+<path class="c2" d="M170,676 h182.39736191261335 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-182.39736191261335 z"/>
+<text class="s" x="361.39736191261335" y="685.5" font-size="11">11.9</text>
+<path class="c3" d="M170,688 h322.4303380049464 a4,4 0 0 1 4,4 v2 a4,4 0 0 1 -4,4 h-322.4303380049464 z"/>
+<text class="s" x="501.4303380049464" y="697.5" font-size="11">20.8</text>
+<line class="g" x1="170" y1="108" x2="170" y2="702" stroke-width="1"/></svg>

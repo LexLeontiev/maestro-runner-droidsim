@@ -90,8 +90,12 @@ the [faster launch waits](droidsim.md#launch-timing), so both paths' launches ar
 | of that, `restoreAppState` (APFS clone) | 0.010 s | 0.010, 0.010, 0.023, 0.011, 0.010 |
 | `saveAppState` (stop + clone) | 0.042 s | 0.042, 0.041, 0.049, 0.042, 0.043 |
 
-Restoring costs about 10 ms, so a restored flow pays only for the launch: it saves the whole login (1.67 s here, 2x
-faster to the logged-in screen). An app whose login spans several screens or a real network call saves more.
+Re-measured on 2026-12-15 with the faster launch (median of 5 runs): logging in through the UI 2.43 s (`launchApp`
+with clearState 0.75 s, login steps 1.67 s), `restoreAppState` + `launchApp` **0.75 s** (restore 55 ms), `saveAppState`
+72 ms. The restored path is now 3.2x faster to the logged-in screen.
+
+Restoring costs well under 0.1 s, so a restored flow pays only for the launch: it saves the whole login (1.67 s here;
+2x faster to the logged-in screen in the table, 3.2x with the faster launch). An app whose login spans several screens or a real network call saves more.
 
 Flow 16 as a whole takes much longer than a restore: it first makes sure the snapshot exists (a `when: visible:`
 condition), then clears the app's data to prove the restore. A suite that always runs the save flow first needs

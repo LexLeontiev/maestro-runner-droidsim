@@ -1,15 +1,17 @@
 <div align="center">
 
+<img src="docs/media/hero-record.png" width="100%" alt="4.4× faster: the same 10 Maestro flows take 26.1 s with maestro-runner on droidsim and 114.1 s with Maestro CLI on an emulator. 3 UI flows 12× faster, device start 0.6 s vs 16.4 s, about 14× less host memory">
+
 # maestro-runner · droidsim edition
 
 ### Your Maestro flows on Android, without an emulator.
 
-Same YAML. Same commands. The Android target starts in **about 1 second**, uses **0.33 GB** of host memory
-instead of 4.5 GB, and runs the same 9 flows **2.8× faster than Maestro CLI on an emulator**.
+Same YAML. Same commands. The same 10 flows run **4.4× faster than Maestro CLI on an emulator** (26.1 s vs
+114.1 s). The Android target starts in **0.6 s** and uses **0.48 GB** of host memory instead of 6.6 GB.
 
-![Maestro YAML compatible](https://img.shields.io/badge/Maestro_YAML-drop--in_compatible-3a9d5c?style=for-the-badge)
-![droidsim boot ~1 s](https://img.shields.io/badge/droidsim_boot-~1_s-3a9d5c?style=for-the-badge)
-![2.8× faster than Maestro on an emulator](https://img.shields.io/badge/2.8%C3%97_faster-than_Maestro_%2B_emulator-3a9d5c?style=for-the-badge)
+![Maestro YAML compatible](https://img.shields.io/badge/Maestro_YAML-drop--in_compatible*-3a9d5c?style=for-the-badge)
+![droidsim start 0.6 s](https://img.shields.io/badge/droidsim_start-0.6_s-3a9d5c?style=for-the-badge)
+![4.4× faster than Maestro on an emulator](https://img.shields.io/badge/4.4%C3%97_faster-than_Maestro_%2B_emulator-3a9d5c?style=for-the-badge)
 <br>
 ![platforms](https://img.shields.io/badge/platforms-droidsim%20%7C%20Android%20%7C%20iOS%20%7C%20Web-17a2b8)
 [![license](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE)
@@ -37,90 +39,110 @@ Maestro flows run on it unchanged. Tag the few that need a real emulator (Google
 permission dialogs): they go to an emulator or phone in the run, or are reported as skipped.
 
 ```bash
-maestro-runner --start-droidsim test flows/     # boots droidsim (~1 s) if none is free, runs the flows, shuts it down
+maestro-runner --start-droidsim test flows/     # starts droidsim if none is free, runs the flows, shuts it down
 ```
 
 **Same three flows (form input, dialog, back stack), same app, real time.** Each clock starts when its command does:
 
 <p align="center">
-  <img src="docs/media/side-by-side.gif" width="100%" alt="Side by side: maestro-runner on droidsim finishes in 8.1 s, maestro-runner on an emulator in 23.2 s, Maestro CLI on an emulator in 51.9 s">
+  <img src="docs/media/side-by-side.gif" width="100%" alt="Side by side, earlier recording: maestro-runner on droidsim finishes in 8.1 s, maestro-runner on an emulator in 23.2 s, Maestro CLI on an emulator in 51.9 s">
 </p>
-<p align="center"><sub>droidsim <b>8.1 s</b> · maestro-runner + emulator <b>23.2 s</b> · Maestro CLI + emulator <b>51.9 s</b> ·
-<a href="docs/media/side-by-side.mp4">MP4</a> · the droidsim column is captured by polling screenshots (~7 fps), which adds ~0.6 s</sub></p>
+<p align="center"><sub>Earlier recording (2026-12-14, before settle mode and the faster launch): droidsim <b>8.1 s</b> ·
+maestro-runner + emulator <b>23.2 s</b> · Maestro CLI + emulator <b>51.9 s</b> · <a href="docs/media/side-by-side.mp4">MP4</a>.
+In the current <a href="#benchmark">benchmark</a> the same three flows take <b>3.5 s</b> on droidsim, 14.2 s and 43.3 s (12× faster than Maestro).</sub></p>
 
 ## Why this fork
 
 |  | Maestro CLI + emulator | **maestro-runner + droidsim** |
 |---|---|---|
-| Device start | 5 s (snapshot) – 19 s (cold boot) | **1.1 s** |
-| Host memory per device | 4.5 GB | **0.33 GB** |
-| Same 9 flows ([benchmark](#benchmark)) | 127.5 s | **45.7 s (2.8× faster)** |
-| Runner memory | ~370 MB (JVM) | **~38 MB** (Go binary) |
-| Flow syntax | Maestro YAML | **the same Maestro YAML** |
+| Same 10 flows ([benchmark](#benchmark)) | 114.1 s | **26.1 s (4.4× faster)** |
+| Form input flow | 23.4 s | **1.4 s (16×)** |
+| Device start | 4 s (snapshot) – 16.4 s (cold boot) | **0.6 s** |
+| Host memory per device | 6.6 GB | **0.48 GB** |
+| Runner memory | ~376 MB (JVM) | **~38 MB** (Go binary) |
+| Flow syntax | Maestro YAML | **the same Maestro YAML**\* |
 | Google Play Services, system UI | ✅ | on an emulator, routed per flow with tags |
 
-- ⚡ **Fast feedback**: a fresh device in about 1 s for every run, and the benchmark suite 2.8× faster than Maestro CLI
+- ⚡ **Fast feedback**: a fresh device in 0.6 s for every run, and the benchmark suite 4.4× faster than Maestro CLI
   on an emulator. No long-lived emulator to look after.
-- 🔁 **Drop-in**: the same `.yaml` flows, `config.yaml`, `runFlow`, `runScript`, `env` and tags. No rewrite.
+- 🔁 **Drop-in**\*: the same `.yaml` flows, `config.yaml`, `runFlow`, `runScript`, `env` and tags. No rewrite.
+- 🚀 **Tuned for droidsim**: `launchApp` takes about 0.75 s, and [settle mode](docs/droidsim.md#settle-mode) ends
+  absence checks once the screen is still instead of waiting out the timeout.
+- 🧪 **App-state snapshots** (experimental): log in once with `saveAppState`, then `restoreAppState` in later flows.
+  The logged-in screen comes up 3.2× faster than logging in through the UI (0.75 s vs 2.43 s on the sample app).
 - 🎯 **Run only what fits**: everything on droidsim by default, selected flows on an emulator or phone, or both in
   one parallel run.
 - 📱 **Everything maestro-runner already does**: iOS simulators and real iPhones, Android emulators and phones,
   desktop Chrome and cloud grids keep working exactly as upstream.
 
+<sub>\* Your flows run unchanged. On droidsim we use what the platform offers (its frame counters tell us when the
+screen is still), so the default `--settle-mode auto` ends `when`/`while` checks and each `scrollUntilVisible` scroll
+as soon as the UI has settled, instead of waiting out Maestro's timeout. All 10 benchmark flows pass either way, and it
+makes droidsim runs another **1.36× faster** (35.3 s → 26.1 s). For behaviour identical to Maestro, run with
+`--settle-mode maestro`: still 3.2× faster than Maestro CLI. Emulators and phones always use Maestro's timing.
+[Details and the one edge case](docs/droidsim.md#settle-mode).</sub>
+
 ## Benchmark
 
 <p align="center">
-  <img src="docs/media/bench-suite.svg" width="100%" alt="Same 9 flows: maestro-runner on droidsim 45.7 s, maestro-runner on emulator 75.1 s, Maestro CLI on emulator 127.5 s">
+  <img src="docs/media/bench-suite.svg" width="100%" alt="Same 10 flows: maestro-runner on droidsim 26.1 s, 35.3 s with --settle-mode maestro, maestro-runner on emulator 66.6 s, Maestro CLI on emulator 114.1 s">
 </p>
 
-| Same 9 flows, same app, warm device | Run 1 | Run 2 | Run 3 | **Median** | vs Maestro |
+| Same 10 flows, same app, warm device | Run 1 | Run 2 | Run 3 | **Median** | vs Maestro |
 |---|---:|---:|---:|---:|---:|
-| **maestro-runner + droidsim** (this fork) | 43.4 s | 45.7 s | 46.0 s | **45.7 s** | **2.8× faster** |
-| maestro-runner + emulator (devicelab driver) | 71.4 s | 75.1 s | 78.3 s | 75.1 s | 1.7× faster |
-| Maestro CLI 2.14.0 + emulator | 134.6 s | 123.5 s | 127.5 s | 127.5 s | baseline |
+| **maestro-runner + droidsim** (this fork, default) | 26.1 s | 26.2 s | 26.0 s | **26.1 s** | **4.4× faster** |
+| maestro-runner + droidsim, `--settle-mode maestro` | 35.3 s | 35.2 s | 35.7 s | 35.3 s | 3.2× faster |
+| maestro-runner + emulator (devicelab driver) | 66.3 s | 72.4 s | 66.6 s | 66.6 s | 1.7× faster |
+| Maestro CLI 2.14.0 + emulator | 118.9 s | 114.1 s | 113.4 s | 114.1 s | baseline |
 
-With the same runner on both targets, droidsim is 1.6× faster than the emulator (45.7 s vs 75.1 s). These runs date
-from 2026-12-14, before droidsim's [settle mode](docs/droidsim.md#settle-mode) and faster
-[launch waits](docs/droidsim.md#launch-timing), which are measured there.
+Every setup passed 10/10 flows in every run. With the same runner on both targets, droidsim is 2.6× faster than the
+emulator (26.1 s vs 66.6 s). Settle mode accounts for 9.2 s of the droidsim time, all of it in the two flows that wait
+for something to be absent (04 and 10).
 
 And before the first flow even starts, the device has to exist:
 
 <p align="center">
-  <img src="docs/media/bench-device.svg" width="100%" alt="droidsim starts in 1.1 s vs 5 s (snapshot) or 19 s (cold) for an emulator; 0.33 GB vs 4.5 GB host memory; maestro-runner 38 MB vs Maestro CLI 370 MB">
+  <img src="docs/media/bench-device.svg" width="100%" alt="droidsim starts in 0.6 s vs 4 s (snapshot) or 16.4 s (cold) for an emulator; 0.48 GB vs 6.58 GB host memory; maestro-runner 38 MB vs Maestro CLI 376 MB">
 </p>
 
 <details>
 <summary><b>Per-flow breakdown</b></summary>
 <br>
 <p align="center">
-  <img src="docs/media/bench-per-flow.svg" width="100%" alt="Per-flow wall time for the three setups">
+  <img src="docs/media/bench-per-flow.svg" width="100%" alt="Per-flow wall time for the four setups">
 </p>
 
-The biggest wins are on flows that type, tap and assert (form input: **2.6 s** vs 25.5 s on Maestro). Flows dominated
-by deliberate waiting and scrolling (`scrollUntilVisible` over a long list, `retry` loops) gain the least.
+The biggest wins are on flows that type, tap and assert (form input: **1.4 s** vs 23.4 s on Maestro, 16× faster).
+`repeat while` and `retry` (flow 10) gain most from settle mode: 3.6 s, against 9.8 s with `--settle-mode maestro`.
+Scrolling a long list with `scrollUntilVisible` (flow 04) is dominated by the swipes on every setup: 13.7 s on droidsim,
+15.1 s on Maestro.
 </details>
 
 <details>
 <summary><b>How it was measured</b></summary>
 <br>
 
-- **Machine:** Apple M-series Mac, 32 GB RAM. Maestro CLI 2.14.0 on JDK 21. This fork as of 2026-12-14.
+- **Machine:** Apple M-series Mac, 32 GB RAM. Maestro CLI 2.14.0 on JDK 21. This fork as of 2026-12-15.
 - **Devices:** emulator AVD `pixel` (API 36, headless) for Maestro and maestro-runner; droidsim (API 37) for the fork.
-- **Flows:** `e2e/flows/01, 03–10` against the sample app in `testapps/android`. That's 9 flows covering `clearState`,
-  forms, scrolling, dialogs, a classic View screen, the back stack, subflows with `env`, JavaScript, `repeat` and
-  `retry`. All three setups passed 9/9 on every run. Flow 02 was left out: Maestro 2.14 rejected the
-  `takeScreenshot` path it had then (stricter output-folder check). It now uses a plain name.
-- **Method:** 3 interleaved rounds (A, B, C per round), app reinstalled before each run, wall clock around the whole
-  command (including runner startup), device already booted. Maestro's driver install was warmed up and not timed.
-- **Memory:** peak RSS of the runner (`/usr/bin/time -l`); idle RSS of the emulator `qemu` process vs droidsim's
-  engine process.
-- **Caveats:** one machine, about 10% spread between runs, and other work running on the host. droidsim and the
-  emulator run different Android versions. Your app and flows will differ, so run `scripts/e2e.sh` to reproduce.
+- **Flows:** `e2e/flows/01–10` against the sample app in `testapps/android`. That's 10 flows covering `clearState`,
+  `takeScreenshot`, forms, scrolling, dialogs, a classic View screen, the back stack, subflows with `env`, JavaScript,
+  `repeat` and `retry`. All four setups passed 10/10 on every run.
+- **Method:** 3 interleaved rounds (Maestro, fork on emulator, fork on droidsim, fork on droidsim with
+  `--settle-mode maestro`), app reinstalled before each run, wall clock around the whole command (including runner
+  startup), device already booted. Each tool's driver install was warmed up and not timed.
+- **Device start:** until adb answers. droidsim 0.6 s (3 starts); emulator 4 s from its snapshot, 16.4 s cold
+  (`-no-snapshot`), one boot each.
+- **Memory:** peak RSS of the runner (`/usr/bin/time -l`). Host memory is idle RSS after the runs: the emulator's
+  `qemu` process against all three droidsim processes (engine, adbd, CLI wrapper; the engine alone is 0.32 GB).
+- **App-state:** flows 15 and 16, 5 runs, median of the step times.
+- **Caveats:** one machine, up to 9% spread between runs (1% on droidsim), and other work running on the host. droidsim
+  and the emulator run different Android versions. Your app and flows will differ, so run `scripts/e2e.sh` to reproduce.
 </details>
 
 ## Drop-in for Maestro
 
-maestro-runner reads standard Maestro YAML. Point it at the folder you already run with `maestro test`:
+maestro-runner reads standard Maestro YAML. Point it at the folder you already run with `maestro test`
+(on droidsim, add `--settle-mode maestro` if you want Maestro's exact wait timing; [why it's optional](#why-this-fork)):
 
 ```diff
 - maestro test flows/

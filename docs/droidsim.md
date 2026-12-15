@@ -6,10 +6,15 @@ listed under [What stays on an emulator](#what-stays-on-an-emulator).
 
 Why use it:
 
-- Starts in 1.1 s, against 5 s (snapshot) to 19 s (cold boot) for an emulator.
-- 0.33 GB of host memory idle (the engine process), against 4.5 GB for the emulator's `qemu` process (API 36).
-- The [benchmark](../README.md#benchmark)'s 9 flows run 1.6x faster than on an emulator with the same runner, and 2.8x
-  faster than Maestro CLI on an emulator. Taps, screenshots and view dumps go through a local control socket.
+- The [benchmark](../README.md#benchmark)'s 10 flows run **4.4x faster than Maestro CLI on an emulator** (26.1 s vs
+  114.1 s), and 2.6x faster than on an emulator with the same runner (66.6 s). Taps, screenshots and view dumps go
+  through a local control socket.
+- Starts in 0.6 s, against 4 s (snapshot) to 16.4 s (cold boot) for an emulator.
+- 0.48 GB of host memory idle (all three droidsim processes; the engine alone is 0.32 GB), against 6.6 GB for the
+  emulator's `qemu` process (API 36) after the same runs.
+- Flows stay Maestro flows. The default [settle mode](#settle-mode) uses droidsim's frame counters to end absence
+  checks early, which makes the benchmark another 1.36x faster (35.3 s with `--settle-mode maestro`, still 3.2x faster
+  than Maestro CLI). Use `--settle-mode maestro` when you need Maestro's exact timing.
 
 ## Requirements
 
@@ -202,7 +207,8 @@ Each droidsim instance needs its own port and its own instance name. maestro-run
   `--droidsim-instance` flag.
 - Each instance is a separate app process. Two runs must not share a port.
 
-Memory: an idle instance running the sample app uses 0.33 GB of host memory; your app will differ. Budget accordingly
+Memory: an idle instance running the sample app uses about 0.48 GB of host memory (engine 0.32 GB plus the adbd and
+CLI wrapper processes); your app will differ. Budget accordingly
 on a 32 GB Mac next to Gradle builds.
 
 ## Experimental: app-state snapshots
@@ -210,6 +216,9 @@ on a 32 GB Mac next to Gradle builds.
 Two fork-only flow commands, `saveAppState: <name>` and `restoreAppState: <name>`, snapshot an app's data folders
 on droidsim and put them back, so a flow can start already logged in instead of logging in through the UI. They are
 droidsim-only, outside Maestro's schema and removable. See [experimental-app-state.md](experimental-app-state.md).
+
+On the sample app (2026-12-15, median of 5 runs) `restoreAppState` plus `launchApp` reaches the logged-in screen in
+0.75 s, against 2.43 s to log in through the UI from a cleared app: 3.2x faster. The restore itself takes about 55 ms.
 
 ## End-to-end suite
 
@@ -306,6 +315,10 @@ are in brackets).
 | 14_delayed_gone (element leaves after 1.5 s) | 9.6 s | 3.6 s |
 | Other flows | same | same |
 | **Suite** | **49.3 s** (61.2 s) | **34.3 s** (46.2 s) |
+
+In the [README benchmark](../README.md#benchmark) (flows 01-10, 3 interleaved runs each, 2026-12-15) all 30 runs passed
+in both modes. `fast` took 26.1 s and `maestro` 35.3 s (1.36x); the difference is all in flows 04 (13.7 s vs 16.7 s) and
+10 (3.6 s vs 9.8 s).
 
 ## Unit tests
 

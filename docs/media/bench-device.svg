@@ -1,40 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 574" width="600" height="574" role="img" aria-label="droidsim starts in 1.1 s vs 5-19 s for an emulator and uses 0.33 GB vs 4.5 GB"><title>droidsim starts in 1.1 s vs 5-19 s for an emulator and uses 0.33 GB vs 4.5 GB</title><style>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 574" width="600" height="574" role="img" aria-label="droidsim starts in 0.6 s vs 4-16 s for an emulator and uses 0.48 GB vs 6.6 GB of host memory"><title>droidsim starts in 0.6 s vs 4-16 s for an emulator and uses 0.48 GB vs 6.6 GB of host memory</title><style>
 .t{fill:#191919}.s{fill:#666666}.g{stroke:#e3e3e3}
-.c1{fill:#257de0}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
+.c1{fill:#257de0}.c4{fill:#8a6fd6}.c2{fill:#00b894}.c3{fill:#f47230}.cn{fill:#a3a3a3}
 @media (prefers-color-scheme: dark){
 .t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#333333}
-.c1{fill:#338ced}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
+.c1{fill:#338ced}.c4{fill:#9d85e3}.c2{fill:#00a888}.c3{fill:#e76624}.cn{fill:#6e6e6e}}
 text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
 </style><text class="t" x="0" y="22" font-size="18" font-weight="700">Device start</text><text class="s" x="0" y="44" font-size="13">Until adb reports the device ready</text>
 <text class="t" x="138" y="81.0" text-anchor="end" font-size="15" font-weight="600">droidsim</text>
 <text class="s" x="138" y="97.0" text-anchor="end" font-size="12.5">start</text>
-<path class="c1" d="M150,70 h15.626315789473683 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-15.626315789473683 z"/>
-<text class="t" x="177.6263157894737" y="88.0" font-size="15" font-weight="700">1.1 s</text>
+<path class="c1" d="M150,70 h8.073170731707318 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-8.073170731707318 z"/>
+<text class="t" x="170.0731707317073" y="88.0" font-size="15" font-weight="700">0.6 s</text>
 <text class="t" x="138" y="125.0" text-anchor="end" font-size="15" font-weight="600">emulator</text>
 <text class="s" x="138" y="141.0" text-anchor="end" font-size="12.5">snapshot boot</text>
-<path class="cn" d="M150,114 h82.84210526315789 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-82.84210526315789 z"/>
-<text class="t" x="244.8421052631579" y="132.0" font-size="15" font-weight="700">5.0 s</text>
+<path class="cn" d="M150,114 h76.48780487804879 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-76.48780487804879 z"/>
+<text class="t" x="238.4878048780488" y="132.0" font-size="15" font-weight="700">4.0 s</text>
 <text class="t" x="138" y="169.0" text-anchor="end" font-size="15" font-weight="600">emulator</text>
 <text class="s" x="138" y="185.0" text-anchor="end" font-size="12.5">cold boot</text>
 <path class="cn" d="M150,158 h326.0 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-326.0 z"/>
-<text class="t" x="488.0" y="176.0" font-size="15" font-weight="700">19.0 s</text>
+<text class="t" x="488.0" y="176.0" font-size="15" font-weight="700">16.4 s</text>
 <line class="g" x1="150" y1="64" x2="150" y2="190" stroke-width="1"/>
-<g transform="translate(0,228)"><text class="t" x="0" y="22" font-size="18" font-weight="700">Host memory per device</text><text class="s" x="0" y="44" font-size="13">Resident memory of the device process, idle</text>
+<g transform="translate(0,228)"><text class="t" x="0" y="22" font-size="18" font-weight="700">Host memory per device</text><text class="s" x="0" y="44" font-size="13">Resident memory after the benchmark, idle (droidsim: all 3 processes)</text>
 <text class="t" x="138" y="88.0" text-anchor="end" font-size="15" font-weight="600">droidsim</text>
-<path class="c1" d="M150,70 h20.200000000000003 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-20.200000000000003 z"/>
-<text class="t" x="182.2" y="88.0" font-size="15" font-weight="700">0.33 GB<tspan class="s" font-weight="400" font-size="13">  ≈14× less</tspan></text>
+<path class="c1" d="M150,70 h20.07294832826748 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-20.07294832826748 z"/>
+<text class="t" x="182.07294832826747" y="88.0" font-size="15" font-weight="700">0.48 GB<tspan class="s" dx="8" font-weight="400" font-size="13">≈14× less</tspan></text>
 <text class="t" x="138" y="125.0" text-anchor="end" font-size="15" font-weight="600">emulator</text>
 <text class="s" x="138" y="141.0" text-anchor="end" font-size="12.5">API 36</text>
 <path class="cn" d="M150,114 h326.0 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-326.0 z"/>
-<text class="t" x="488.0" y="132.0" font-size="15" font-weight="700">4.50 GB</text>
+<text class="t" x="488.0" y="132.0" font-size="15" font-weight="700">6.58 GB</text>
 <line class="g" x1="150" y1="64" x2="150" y2="146" stroke-width="1"/></g>
 <g transform="translate(0,412)"><text class="t" x="0" y="22" font-size="18" font-weight="700">Test runner memory</text><text class="s" x="0" y="44" font-size="13">Peak RSS of the runner process</text>
 <text class="t" x="138" y="81.0" text-anchor="end" font-size="15" font-weight="600">maestro-runner</text>
 <text class="s" x="138" y="97.0" text-anchor="end" font-size="12.5">Go binary</text>
-<path class="c1" d="M150,70 h29.891891891891895 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-29.891891891891895 z"/>
-<text class="t" x="191.8918918918919" y="88.0" font-size="15" font-weight="700">38 MB<tspan class="s" font-weight="400" font-size="13">  ≈10× less</tspan></text>
+<path class="c1" d="M150,70 h29.351063829787236 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-29.351063829787236 z"/>
+<text class="t" x="191.35106382978722" y="88.0" font-size="15" font-weight="700">38 MB<tspan class="s" dx="8" font-weight="400" font-size="13">≈10× less</tspan></text>
 <text class="t" x="138" y="125.0" text-anchor="end" font-size="15" font-weight="600">Maestro CLI</text>
 <text class="s" x="138" y="141.0" text-anchor="end" font-size="12.5">JVM</text>
 <path class="c3" d="M150,114 h326.0 a4,4 0 0 1 4,4 v18 a4,4 0 0 1 -4,4 h-326.0 z"/>
-<text class="t" x="488.0" y="132.0" font-size="15" font-weight="700">370 MB</text>
+<text class="t" x="488.0" y="132.0" font-size="15" font-weight="700">376 MB</text>
 <line class="g" x1="150" y1="64" x2="150" y2="146" stroke-width="1"/></g></svg>
