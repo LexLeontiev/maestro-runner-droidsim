@@ -1,0 +1,10 @@
+appId: dev.maestrorunner.sample
+name: "logged in (restored): form submit"
+---
+- runFlow: ../subflows/login_restore.yaml
+- tapOn:
+    id: nav_form
+- tapOn: "Name"
+- inputText: "alice"
+- tapOn: "Submit"
+- assertVisible: "Submitted: alice agree=false notify=false"

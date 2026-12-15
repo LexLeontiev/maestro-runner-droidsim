@@ -1,0 +1,9 @@
+appId: dev.maestrorunner.sample
+name: "logged in (restored): log out"
+---
+- runFlow: ../subflows/login_restore.yaml
+- tapOn:
+    id: nav_login
+- tapOn: "Log out"
+- assertVisible:
+    id: login_user

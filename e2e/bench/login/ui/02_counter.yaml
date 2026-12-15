@@ -1,0 +1,8 @@
+appId: dev.maestrorunner.sample
+name: "logged in: basics counter"
+---
+- runFlow: ../subflows/login_ui.yaml
+- tapOn:
+    id: nav_basics
+- tapOn: "Increment"
+- assertVisible: "Count: 1"

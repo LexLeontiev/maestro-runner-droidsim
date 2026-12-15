@@ -1,0 +1,1018 @@
+{
+  "meta": {
+    "date": "2026-12-15",
+    "machine": "Apple M6, 32 GB RAM, macOS 27.2.1",
+    "setups": {
+      "A": "Maestro CLI 2.14.0 (JDK 21) on emulator",
+      "B": "maestro-runner (this fork, default devicelab driver) on emulator",
+      "C": "maestro-runner on droidsim, default settings (--settle-mode auto)",
+      "Cui": "S3 only: maestro-runner on droidsim, logging in through the UI like A and B (shows what restoreAppState adds on top of droidsim)"
+    },
+    "emulator": "AVD pixel, API 36, google_apis arm64, 2 GB guest RAM, 4 cores, headless, cold boot (-no-snapshot-load -no-snapshot-save -no-boot-anim)",
+    "droidsim": "apksim 1.1.17205650 (API 37) via the droidsim wrapper",
+    "runner_commit": "925c8bd",
+    "app": "testapps/android app-debug.apk (dev.maestrorunner.sample)",
+    "runs": "3 interleaved runs per setup (A,B,C[,Cui] per round) after one untimed warm-up per setup; B got 3 extra B-only rounds of s2-s4 (source extraB) because 5 of its 9 s2-s4 runs had a flaky flow",
+    "median": "median over runs where every flow passed; median_all_runs over every run",
+    "scenarios": {
+      "s1": "cold CI job: start device, install APK, strong suite (7 flows), stop device",
+      "s2": "strong suite (flows 02,03,05,06,07,09,10) on a running device",
+      "s3": "login-gated suite e2e/bench/login, 5 flows; A/B/Cui log in through the UI per flow, C restores an app-state snapshot (one-time save counted)",
+      "s4": "strong suite x2 (14 flows); C on 4 droidsims with --parallel 4, A and B on one emulator"
+    },
+    "script": "scripts/bench-showcase.sh; scripts/bench-showcase.py e2e/out/bench-showcase/full1 e2e/out/bench-showcase/extraB"
+  },
+  "s1": {
+    "A": [
+      116.922,
+      117.947,
+      117.973
+    ],
+    "B": [
+      58.514,
+      59.54,
+      58.509
+    ],
+    "C": [
+      12.065,
+      11.91,
+      11.923
+    ],
+    "median": {
+      "A": 117.95,
+      "B": 58.51,
+      "C": 11.92
+    },
+    "median_all_runs": {
+      "A": 117.95,
+      "B": 58.51,
+      "C": 11.92
+    },
+    "passing_runs": {
+      "A": 3,
+      "B": 3,
+      "C": 3
+    },
+    "speedup": {
+      "A_over_C": 9.9,
+      "B_over_C": 4.91,
+      "A_over_B": 2.02
+    },
+    "runs_detail": {
+      "A": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 116.922,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 117.947,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 117.973,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        }
+      ],
+      "B": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 58.514,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 59.54,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 58.509,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        }
+      ],
+      "C": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 12.065,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 11.91,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 11.923,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": null
+        }
+      ]
+    },
+    "all_passed": true,
+    "per_flow_median_s": {
+      "AlertDialog OK and Cancel": {
+        "A": 13.68,
+        "B": 4.28,
+        "C": 1.02
+      },
+      "Back navigation through a stack": {
+        "A": 7.18,
+        "B": 2.67,
+        "C": 1.06
+      },
+      "Basics screen, counter, contentDescription": {
+        "A": 8.6,
+        "B": 3.92,
+        "C": 0.99
+      },
+      "Classic View screen with resource-id selectors": {
+        "A": 12.58,
+        "B": 4.41,
+        "C": 1.36
+      },
+      "Form text input, assert, eraseText, checkbox, switch": {
+        "A": 25.4,
+        "B": 7.73,
+        "C": 1.44
+      },
+      "JS evalScript and runScript-free scripting": {
+        "A": 7.53,
+        "B": 3.31,
+        "C": 1.04
+      },
+      "repeat while and retry": {
+        "A": 21.49,
+        "B": 11.83,
+        "C": 3.62
+      }
+    },
+    "phases_median_s": {
+      "A": {
+        "boot": 13.12,
+        "install": 1.41,
+        "suite": 101.59,
+        "stop": 1.03
+      },
+      "B": {
+        "boot": 13.42,
+        "install": 1.34,
+        "suite": 42.96,
+        "stop": 1.4
+      },
+      "C": {
+        "boot": 0.57,
+        "install": 0.24,
+        "suite": 10.77,
+        "stop": 0.34
+      }
+    }
+  },
+  "s2": {
+    "A": [
+      100.141,
+      96.193,
+      96.307
+    ],
+    "B": [
+      38.399,
+      39.021,
+      54.085,
+      46.584,
+      42.987,
+      43.882
+    ],
+    "C": [
+      10.772,
+      10.802,
+      10.83
+    ],
+    "median": {
+      "A": 96.31,
+      "B": 42.99,
+      "C": 10.8
+    },
+    "median_all_runs": {
+      "A": 96.31,
+      "B": 43.43,
+      "C": 10.8
+    },
+    "passing_runs": {
+      "A": 3,
+      "B": 5,
+      "C": 3
+    },
+    "speedup": {
+      "A_over_C": 8.92,
+      "B_over_C": 3.98,
+      "A_over_B": 2.24
+    },
+    "runs_detail": {
+      "A": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 100.141,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 499.1
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 96.193,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 513.0
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 96.307,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 360.7
+        }
+      ],
+      "B": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 38.399,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 37.4
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 39.021,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 37.3
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 54.085,
+          "rc": 1,
+          "flows_passed": 6,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 36.9
+        },
+        {
+          "run": 1,
+          "source": "extraB",
+          "wall_s": 46.584,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 36.7
+        },
+        {
+          "run": 2,
+          "source": "extraB",
+          "wall_s": 42.987,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 36.8
+        },
+        {
+          "run": 3,
+          "source": "extraB",
+          "wall_s": 43.882,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 37.1
+        }
+      ],
+      "C": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 10.772,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 34.8
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 10.802,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 35.1
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 10.83,
+          "rc": 0,
+          "flows_passed": 7,
+          "flows_total": 7,
+          "runner_peak_rss_mb": 35.5
+        }
+      ]
+    },
+    "all_passed": false,
+    "per_flow_median_s": {
+      "AlertDialog OK and Cancel": {
+        "A": 13.24,
+        "B": 4.57,
+        "C": 1.03
+      },
+      "Back navigation through a stack": {
+        "A": 7.23,
+        "B": 2.99,
+        "C": 1.07
+      },
+      "Basics screen, counter, contentDescription": {
+        "A": 8.05,
+        "B": 2.72,
+        "C": 1.02
+      },
+      "Classic View screen with resource-id selectors": {
+        "A": 12.46,
+        "B": 4.69,
+        "C": 1.37
+      },
+      "Form text input, assert, eraseText, checkbox, switch": {
+        "A": 24.11,
+        "B": 7.69,
+        "C": 1.41
+      },
+      "JS evalScript and runScript-free scripting": {
+        "A": 7.33,
+        "B": 3.67,
+        "C": 1.02
+      },
+      "repeat while and retry": {
+        "A": 21.5,
+        "B": 12.32,
+        "C": 3.61
+      }
+    }
+  },
+  "s3": {
+    "A": [
+      119.691,
+      121.056,
+      120.852
+    ],
+    "B": [
+      55.222,
+      46.307,
+      56.521,
+      58.915,
+      47.816,
+      49.06
+    ],
+    "C": [
+      7.334,
+      7.179,
+      7.248
+    ],
+    "Cui": [
+      13.172,
+      13.154,
+      13.273
+    ],
+    "median": {
+      "A": 120.85,
+      "B": 47.82,
+      "C": 7.25,
+      "Cui": 13.17
+    },
+    "median_all_runs": {
+      "A": 120.85,
+      "B": 52.14,
+      "C": 7.25,
+      "Cui": 13.17
+    },
+    "passing_runs": {
+      "A": 3,
+      "B": 3,
+      "C": 3,
+      "Cui": 3
+    },
+    "speedup": {
+      "A_over_C": 16.67,
+      "B_over_C": 6.6,
+      "A_over_B": 2.53
+    },
+    "runs_detail": {
+      "A": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 119.691,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 490.4
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 121.056,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 311.4
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 120.852,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 288.9
+        }
+      ],
+      "B": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 55.222,
+          "rc": 1,
+          "flows_passed": 4,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 36.8
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 46.307,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 36.5
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 56.521,
+          "rc": 1,
+          "flows_passed": 4,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 36.5
+        },
+        {
+          "run": 1,
+          "source": "extraB",
+          "wall_s": 58.915,
+          "rc": 1,
+          "flows_passed": 4,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 36.4
+        },
+        {
+          "run": 2,
+          "source": "extraB",
+          "wall_s": 47.816,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 36.7
+        },
+        {
+          "run": 3,
+          "source": "extraB",
+          "wall_s": 49.06,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 36.9
+        }
+      ],
+      "C": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 7.334,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 7.179,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": null
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 7.248,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": null
+        }
+      ],
+      "Cui": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 13.172,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 34.7
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 13.154,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 35.3
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 13.273,
+          "rc": 0,
+          "flows_passed": 5,
+          "flows_total": 5,
+          "runner_peak_rss_mb": 34.2
+        }
+      ]
+    },
+    "all_passed": false,
+    "per_flow_median_s": {
+      "logged in: basics counter": {
+        "A": 21.81,
+        "B": 8.54,
+        "C": 0.83,
+        "Cui": 2.54
+      },
+      "logged in: confirm dialog": {
+        "A": 25.28,
+        "C": 0.9,
+        "Cui": 2.65,
+        "B": 9.35
+      },
+      "logged in: form submit": {
+        "A": 26.32,
+        "B": 9.59,
+        "C": 0.99,
+        "Cui": 2.76
+      },
+      "logged in: log out": {
+        "A": 23.01,
+        "B": 9.7,
+        "C": 0.84,
+        "Cui": 2.59
+      },
+      "logged in: profile shows the user": {
+        "A": 21.23,
+        "B": 7.88,
+        "C": 0.76,
+        "Cui": 2.48
+      }
+    },
+    "C_save_flow_median_s": 2.47
+  },
+  "s4": {
+    "A": [
+      189.875,
+      190.165,
+      190.135
+    ],
+    "B": [
+      75.034,
+      83.029,
+      87.209,
+      86.134,
+      85.731,
+      85.71
+    ],
+    "C": [
+      8.233,
+      8.224,
+      8.337
+    ],
+    "median": {
+      "A": 190.13,
+      "B": 85.72,
+      "C": 8.23
+    },
+    "median_all_runs": {
+      "A": 190.13,
+      "B": 85.72,
+      "C": 8.23
+    },
+    "passing_runs": {
+      "A": 3,
+      "B": 4,
+      "C": 3
+    },
+    "speedup": {
+      "A_over_C": 23.1,
+      "B_over_C": 10.42,
+      "A_over_B": 2.22
+    },
+    "runs_detail": {
+      "A": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 189.875,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 381.9
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 190.165,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 347.7
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 190.135,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 325.0
+        }
+      ],
+      "B": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 75.034,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 38.1
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 83.029,
+          "rc": 1,
+          "flows_passed": 13,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 39.0
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 87.209,
+          "rc": 1,
+          "flows_passed": 13,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 38.3
+        },
+        {
+          "run": 1,
+          "source": "extraB",
+          "wall_s": 86.134,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 38.4
+        },
+        {
+          "run": 2,
+          "source": "extraB",
+          "wall_s": 85.731,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 38.7
+        },
+        {
+          "run": 3,
+          "source": "extraB",
+          "wall_s": 85.71,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 37.8
+        }
+      ],
+      "C": [
+        {
+          "run": 1,
+          "source": "full1",
+          "wall_s": 8.233,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 37.2
+        },
+        {
+          "run": 2,
+          "source": "full1",
+          "wall_s": 8.224,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 36.8
+        },
+        {
+          "run": 3,
+          "source": "full1",
+          "wall_s": 8.337,
+          "rc": 0,
+          "flows_passed": 14,
+          "flows_total": 14,
+          "runner_peak_rss_mb": 37.5
+        }
+      ]
+    },
+    "all_passed": false,
+    "per_flow_median_s": {
+      "a - AlertDialog OK and Cancel": {
+        "A": 12.86,
+        "B": 4.46,
+        "C": 1.13
+      },
+      "a - Back navigation through a stack": {
+        "A": 7.43,
+        "B": 2.99,
+        "C": 1.08
+      },
+      "a - Basics screen, counter, contentDescription": {
+        "A": 7.93,
+        "B": 2.67,
+        "C": 1.12
+      },
+      "a - Classic View screen with resource-id selectors": {
+        "A": 12.7,
+        "B": 4.76,
+        "C": 1.44
+      },
+      "a - Form text input, assert, eraseText, checkbox, switch": {
+        "A": 23.15,
+        "B": 8.06,
+        "C": 1.56
+      },
+      "a - JS evalScript and runScript-free scripting": {
+        "A": 7.0,
+        "B": 3.71,
+        "C": 1.02
+      },
+      "a - repeat while and retry": {
+        "A": 21.37,
+        "B": 12.36,
+        "C": 3.56
+      },
+      "b - AlertDialog OK and Cancel": {
+        "A": 13.47,
+        "B": 4.35,
+        "C": 1.0
+      },
+      "b - Back navigation through a stack": {
+        "A": 7.11,
+        "B": 2.96,
+        "C": 1.05
+      },
+      "b - Basics screen, counter, contentDescription": {
+        "A": 7.78,
+        "B": 3.48,
+        "C": 1.0
+      },
+      "b - Classic View screen with resource-id selectors": {
+        "A": 12.58,
+        "B": 4.72,
+        "C": 1.3
+      },
+      "b - Form text input, assert, eraseText, checkbox, switch": {
+        "A": 22.91,
+        "B": 7.69,
+        "C": 1.42
+      },
+      "b - JS evalScript and runScript-free scripting": {
+        "A": 7.83,
+        "B": 3.68,
+        "C": 1.0
+      },
+      "b - repeat while and retry": {
+        "A": 22.21,
+        "B": 12.56,
+        "C": 3.59
+      }
+    }
+  },
+  "memory": {
+    "device_host_memory": [
+      {
+        "label": "s1-A-1",
+        "component": "emulator",
+        "pids": [
+          "79165"
+        ],
+        "rss_gb": 5.62,
+        "footprint_gb": 3.06
+      },
+      {
+        "label": "s1-B-1",
+        "component": "emulator",
+        "pids": [
+          "88693"
+        ],
+        "rss_gb": 5.62,
+        "footprint_gb": 3.05
+      },
+      {
+        "label": "s1-C-1",
+        "component": "droidsim-5590",
+        "pids": [
+          "95052",
+          "95076",
+          "95809"
+        ],
+        "rss_gb": 0.43,
+        "footprint_gb": 0.35
+      },
+      {
+        "label": "s1-A-2",
+        "component": "emulator",
+        "pids": [
+          "95890"
+        ],
+        "rss_gb": 5.65,
+        "footprint_gb": 3.09
+      },
+      {
+        "label": "s1-B-2",
+        "component": "emulator",
+        "pids": [
+          "8994"
+        ],
+        "rss_gb": 5.61,
+        "footprint_gb": 3.04
+      },
+      {
+        "label": "s1-C-2",
+        "component": "droidsim-5590",
+        "pids": [
+          "13591",
+          "13603",
+          "14180"
+        ],
+        "rss_gb": 0.43,
+        "footprint_gb": 0.35
+      },
+      {
+        "label": "s1-A-3",
+        "component": "emulator",
+        "pids": [
+          "14245"
+        ],
+        "rss_gb": 5.66,
+        "footprint_gb": 3.1
+      },
+      {
+        "label": "s1-B-3",
+        "component": "emulator",
+        "pids": [
+          "28000"
+        ],
+        "rss_gb": 5.63,
+        "footprint_gb": 3.06
+      },
+      {
+        "label": "s1-C-3",
+        "component": "droidsim-5590",
+        "pids": [
+          "32740",
+          "32752",
+          "33735"
+        ],
+        "rss_gb": 0.43,
+        "footprint_gb": 0.35
+      },
+      {
+        "label": "end",
+        "component": "emulator",
+        "pids": [
+          "34743"
+        ],
+        "rss_gb": 14.14,
+        "footprint_gb": 12.0
+      },
+      {
+        "label": "end",
+        "component": "droidsim-5590",
+        "pids": [
+          "31383",
+          "37288",
+          "37295"
+        ],
+        "rss_gb": 0.47,
+        "footprint_gb": 0.37
+      },
+      {
+        "label": "end",
+        "component": "droidsim-5592",
+        "pids": [
+          "31359",
+          "44801",
+          "44813"
+        ],
+        "rss_gb": 0.45,
+        "footprint_gb": 0.36
+      },
+      {
+        "label": "end",
+        "component": "droidsim-5594",
+        "pids": [
+          "31387",
+          "44838",
+          "44845"
+        ],
+        "rss_gb": 0.46,
+        "footprint_gb": 0.39
+      },
+      {
+        "label": "end",
+        "component": "droidsim-5596",
+        "pids": [
+          "31379",
+          "44852",
+          "44859"
+        ],
+        "rss_gb": 0.45,
+        "footprint_gb": 0.34
+      },
+      {
+        "label": "extraB:end",
+        "component": "emulator",
+        "pids": [
+          "34736"
+        ],
+        "rss_gb": 9.43,
+        "footprint_gb": 6.86
+      }
+    ],
+    "runner_peak_rss_mb_median": {
+      "A": 425.55,
+      "B": 36.8,
+      "C": 35.1,
+      "Cui": 34.7
+    }
+  }
+}

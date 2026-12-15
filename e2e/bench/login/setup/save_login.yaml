@@ -1,0 +1,7 @@
+# EXPERIMENTAL, droidsim only: log in through the UI once and save the app's
+# data as the snapshot the restore/ flows start from. Run before restore/.
+appId: dev.maestrorunner.sample
+name: bench login - save logged-in state
+---
+- runFlow: ../subflows/login_ui.yaml
+- saveAppState: bench_logged_in

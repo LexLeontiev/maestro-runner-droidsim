@@ -1,0 +1,9 @@
+appId: dev.maestrorunner.sample
+name: "logged in (restored): confirm dialog"
+---
+- runFlow: ../subflows/login_restore.yaml
+- tapOn:
+    id: nav_dialog
+- tapOn: "Show Dialog"
+- tapOn: "OK"
+- assertVisible: "Result: OK"

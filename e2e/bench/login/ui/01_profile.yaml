@@ -1,0 +1,9 @@
+appId: dev.maestrorunner.sample
+name: "logged in: profile shows the user"
+---
+- runFlow: ../subflows/login_ui.yaml
+- tapOn:
+    id: nav_login
+- assertVisible:
+    id: login_welcome
+- assertVisible: "Log out"

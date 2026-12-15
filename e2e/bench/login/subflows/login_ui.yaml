@@ -1,0 +1,21 @@
+# Log in through the UI, as most Maestro suites do at the start of every flow,
+# and return to the home screen. The sign-in includes the sample app's
+# simulated 1 s server call.
+appId: dev.maestrorunner.sample
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_login
+- tapOn:
+    id: login_user
+- inputText: alice
+- tapOn:
+    id: login_password
+- inputText: secret
+- hideKeyboard
+- tapOn:
+    id: login_submit
+- assertVisible: "Welcome, alice"
+- back
+- assertVisible: "Sample Home"

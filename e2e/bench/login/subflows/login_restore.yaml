@@ -1,0 +1,9 @@
+# EXPERIMENTAL, droidsim only: start logged in from the snapshot that
+# setup/save_login.yaml saved, on the home screen, where login_ui.yaml ends too.
+# restoreAppState replaces all of the app's data, so the flow starts as clean
+# as launchApp clearState would leave it, plus the session.
+appId: dev.maestrorunner.sample
+---
+- restoreAppState: bench_logged_in
+- launchApp
+- assertVisible: "Logged in as alice"
