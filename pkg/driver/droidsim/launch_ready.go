@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devicelab-dev/maestro-runner/pkg/core"
 	uia2driver "github.com/devicelab-dev/maestro-runner/pkg/driver/uiautomator2"
 	"github.com/devicelab-dev/maestro-runner/pkg/logger"
 )
@@ -77,18 +78,16 @@ func (c *Client) frameState(cx context.Context) (string, error) {
 
 // awaitUnchanged polls read until it has returned the same value for quiet, or
 // cx ends. A failed read starts the quiet period over. It reports whether the
-// value settled, and the last read error seen.
+// value settled, and the last read error seen. The quiet rule is
+// core.SettleTracker's, shared with --settle-mode fast (settle.go).
 func awaitUnchanged(cx context.Context, quiet, poll time.Duration, read func() (string, error)) (settled bool, lastErr error) {
-	var last string
-	var since time.Time // zero: no value to compare with
+	tr := core.NewSettleTracker(core.SettleConfig{Window: quiet, Floor: 0}, time.Now())
 	for {
 		state, err := read()
-		switch {
-		case err != nil:
-			since, lastErr = time.Time{}, err
-		case since.IsZero() || state != last:
-			last, since = state, time.Now()
-		case time.Since(since) >= quiet:
+		if err != nil {
+			tr.Reset()
+			lastErr = err
+		} else if tr.Observe(core.SettleSample{Frames: state}, time.Now()) {
 			return true, lastErr
 		}
 		select {
