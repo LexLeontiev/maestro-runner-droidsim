@@ -42,14 +42,15 @@ permission dialogs): they go to an emulator or phone in the run, or are reported
 maestro-runner --start-droidsim test flows/     # starts droidsim if none is free, runs the flows, shuts it down
 ```
 
-**Same three flows (form input, dialog, back stack), same app, real time.** Each clock starts when its command does:
+**Same four flows (form input, dialog, back stack, repeat/retry), same app, cold start, real time.** Each clock starts when its command does:
 
 <p align="center">
-  <img src="docs/media/side-by-side.gif" width="100%" alt="Side by side, earlier recording: maestro-runner on droidsim finishes in 8.1 s, maestro-runner on an emulator in 23.2 s, Maestro CLI on an emulator in 51.9 s">
+  <img src="docs/media/side-by-side.gif" width="100%" alt="Side by side, flows 03, 05, 07 and 10: maestro-runner on droidsim finishes in 10.5 s, maestro-runner on an emulator in 30.2 s, Maestro CLI on an emulator in 73.4 s">
 </p>
-<p align="center"><sub>Earlier recording (2026-12-14, before settle mode and the faster launch): droidsim <b>8.1 s</b> ·
-maestro-runner + emulator <b>23.2 s</b> · Maestro CLI + emulator <b>51.9 s</b> · <a href="docs/media/side-by-side.mp4">MP4</a>.
-In the current <a href="#benchmark">benchmark</a> the same three flows take <b>3.5 s</b> on droidsim, 14.2 s and 43.3 s (12× faster than Maestro).</sub></p>
+<p align="center"><sub>Recorded 2026-12-15 with flows 03_form_input, 05_dialog, 07_back_stack and 10_repeat_retry, default settings
+(settle mode on): droidsim <b>10.5 s</b> · maestro-runner + emulator <b>30.2 s</b> · Maestro CLI + emulator <b>73.4 s</b>
+(7× faster) · <a href="docs/media/side-by-side.mp4">MP4</a>. These timings are whole-command wall clock from this recording,
+including process start; the hero's 12× comes from the <a href="#benchmark">benchmark</a>'s flows 03, 05 and 07.</sub></p>
 
 ## Why this fork
 
