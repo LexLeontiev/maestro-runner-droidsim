@@ -2,7 +2,6 @@ package droidsim
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,8 +45,8 @@ type AppState struct {
 	InstanceDir string
 	// Stop stops appID and waits until it exited.
 	Stop func(appID string) error
-	// APK returns the host and device paths of appID's base.apk.
-	APK func(appID string) (host, device string, err error)
+	// APK returns appID's installed APK files (base.apk and any splits).
+	APK func(appID string) ([]appstate.APKFile, error)
 	// Invalidate drops cached UI state after the app's data changed.
 	Invalidate func()
 }
@@ -58,25 +57,21 @@ func NewAppState(c *Client) *AppState {
 	return &AppState{
 		Store:       appstate.NewStore(),
 		InstanceDir: filepath.Join(droidsim.RunDir(), instance),
-		Stop: func(appID string) error {
-			cx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			if err := c.sock.ForceStop(cx, appID); err != nil {
-				return err
-			}
-			c.Invalidate()
-			return c.sock.WaitGone(cx, 20*time.Millisecond)
-		},
-		APK: func(appID string) (string, string, error) {
+		// Shell.stopApp returns at once when appID is not the running app.
+		Stop: NewShell(c.shell, c).stopApp,
+		APK: func(appID string) ([]appstate.APKFile, error) {
 			out, err := c.shell.Shell("pm path " + appID)
 			if err != nil {
-				return "", "", fmt.Errorf("droidsim: pm path %s: %w", appID, err)
+				return nil, fmt.Errorf("droidsim: pm path %s: %w", appID, err)
 			}
-			dev := basePath(out)
-			if dev == "" {
-				return "", "", fmt.Errorf("droidsim: %s is not installed", appID)
+			var files []appstate.APKFile
+			for _, dev := range apkPaths(out) {
+				files = append(files, appstate.APKFile{Host: droidsim.HostPath(instance, dev), Device: dev})
 			}
-			return droidsim.HostPath(instance, dev), dev, nil
+			if len(files) == 0 {
+				return nil, fmt.Errorf("droidsim: %s is not installed", appID)
+			}
+			return files, nil
 		},
 		Invalidate: c.Invalidate,
 	}
@@ -85,6 +80,9 @@ func NewAppState(c *Client) *AppState {
 // Save stops appID and snapshots its data as name. The app stays stopped.
 func (a *AppState) Save(appID, name string) (string, error) {
 	start := time.Now()
+	if err := checkNames(appID, name); err != nil {
+		return "", fmt.Errorf("saveAppState: %w", err)
+	}
 	apk, err := a.identify(appID)
 	if err != nil {
 		return "", err
@@ -103,6 +101,9 @@ func (a *AppState) Save(appID, name string) (string, error) {
 // launchApp (without clearState) starts the app on it.
 func (a *AppState) Restore(appID, name string) (string, error) {
 	start := time.Now()
+	if err := checkNames(appID, name); err != nil {
+		return "", fmt.Errorf("restoreAppState: %w", err)
+	}
 	if _, err := a.Store.Load(appID, name); err != nil {
 		return "", fmt.Errorf("restoreAppState: %w", err)
 	}
@@ -127,11 +128,18 @@ func (a *AppState) Restore(appID, name string) (string, error) {
 }
 
 func (a *AppState) identify(appID string) (appstate.APK, error) {
-	host, dev, err := a.APK(appID)
+	files, err := a.APK(appID)
 	if err != nil {
 		return appstate.APK{}, err
 	}
-	return appstate.IdentifyAPK(host, dev)
+	return appstate.IdentifyAPKs(files)
+}
+
+func checkNames(appID, name string) error {
+	if err := appstate.CheckName("appId", appID); err != nil {
+		return err
+	}
+	return appstate.CheckName("app state name", name)
 }
 
 func present(m *appstate.Manifest) int {
@@ -146,22 +154,16 @@ func present(m *appstate.Manifest) int {
 
 func since(t time.Time) string { return time.Since(t).Round(time.Millisecond).String() }
 
-// basePath returns the base.apk path in `pm path` output (or the first APK).
-func basePath(out string) string {
-	first := ""
+// apkPaths returns the APK paths in `pm path` output (base.apk and splits).
+func apkPaths(out string) []string {
+	var paths []string
 	for _, line := range strings.Split(out, "\n") {
 		p := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "package:"))
-		if !strings.HasSuffix(p, ".apk") {
-			continue
-		}
-		if strings.HasSuffix(p, "/base.apk") {
-			return p
-		}
-		if first == "" {
-			first = p
+		if strings.HasSuffix(p, ".apk") {
+			paths = append(paths, p)
 		}
 	}
-	return first
+	return paths
 }
 
 // droidsimVersion reads the apksim pack version the instance runs from its

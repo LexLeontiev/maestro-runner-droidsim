@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/appstate"
 )
@@ -27,11 +28,12 @@ func newTestAppState(t *testing.T) (*AppState, *[]string) {
 			log = append(log, "stop "+appID)
 			return nil
 		},
-		APK: func(appID string) (string, string, error) {
+		APK: func(appID string) ([]appstate.APKFile, error) {
+			log = append(log, "pm path "+appID)
 			if appID != statePkg {
-				return "", "", errors.New(appID + " is not installed")
+				return nil, errors.New(appID + " is not installed")
 			}
-			return apk, "/data/app/" + statePkg + "-1/base.apk", nil
+			return []appstate.APKFile{{Host: apk, Device: "/data/app/" + statePkg + "-1/base.apk"}}, nil
 		},
 		Invalidate: func() { log = append(log, "invalidate") },
 	}
@@ -76,7 +78,8 @@ func TestAppStateSaveRestore(t *testing.T) {
 	if err != nil || string(b) != "alice" {
 		t.Fatalf("prefs = %q, %v", b, err)
 	}
-	want := "stop " + statePkg + "|stop " + statePkg + "|invalidate"
+	p := "pm path " + statePkg
+	want := p + "|stop " + statePkg + "|" + p + "|stop " + statePkg + "|invalidate"
 	if got := strings.Join(*log, "|"); got != want {
 		t.Fatalf("log = %q, want %q", got, want)
 	}
@@ -96,8 +99,8 @@ func TestAppStateRestoreFailures(t *testing.T) {
 		{
 			name: "rebuilt apk", appID: statePkg, snap: "s", want: "different APK build",
 			setup: func(t *testing.T, a *AppState) {
-				host, _, _ := a.APK(statePkg)
-				mustWrite(t, host, "apk-v2-longer")
+				files, _ := a.APK(statePkg)
+				mustWrite(t, files[0].Host, "apk-v2-longer")
 			},
 			stopped: true,
 		},
@@ -127,23 +130,70 @@ func TestAppStateRestoreFailures(t *testing.T) {
 			if b, _ := os.ReadFile(prefs); string(b) != "current" {
 				t.Fatalf("a failed restore changed the data: %q", b)
 			}
-			if stopped := len(*log) > 0; stopped != tc.stopped {
+			if stopped := strings.Contains(strings.Join(*log, "|"), "stop "); stopped != tc.stopped {
 				t.Fatalf("log = %q", *log)
 			}
 		})
 	}
 }
 
-func TestBasePath(t *testing.T) {
+func TestAPKPaths(t *testing.T) {
 	for _, tc := range []struct{ out, want string }{
 		{"package:/data/app/x-1/base.apk\n", "/data/app/x-1/base.apk"},
-		{"package:/data/app/x-1/split_a.apk\npackage:/data/app/x-1/base.apk\n", "/data/app/x-1/base.apk"},
-		{"package:/data/app/x-1/split_a.apk\n", "/data/app/x-1/split_a.apk"},
+		{"package:/data/app/x-1/base.apk\npackage:/data/app/x-1/split_a.apk\n", "/data/app/x-1/base.apk|/data/app/x-1/split_a.apk"},
 		{"", ""},
 	} {
-		if got := basePath(tc.out); got != tc.want {
-			t.Errorf("basePath(%q) = %q, want %q", tc.out, got, tc.want)
+		if got := strings.Join(apkPaths(tc.out), "|"); got != tc.want {
+			t.Errorf("apkPaths(%q) = %q, want %q", tc.out, got, tc.want)
 		}
+	}
+}
+
+func TestAppStateBadNamesStopNothing(t *testing.T) {
+	for _, tc := range []struct{ appID, name string }{
+		{statePkg, "../x"},
+		{"../etc", "s"},
+		{"a;rm", "s"},
+	} {
+		a, log := newTestAppState(t)
+		if _, err := a.Save(tc.appID, tc.name); err == nil || !strings.Contains(err.Error(), "invalid") {
+			t.Fatalf("save %q %q: err = %v", tc.appID, tc.name, err)
+		}
+		if _, err := a.Restore(tc.appID, tc.name); err == nil || !strings.Contains(err.Error(), "invalid") {
+			t.Fatalf("restore %q %q: err = %v", tc.appID, tc.name, err)
+		}
+		if len(*log) > 0 {
+			t.Fatalf("ran %q before checking the names", *log)
+		}
+	}
+}
+
+// Stopping an app that is not the running one returns at once: the socket
+// belongs to the other app, so waiting for it to go would time out.
+func TestAppStateStopOtherAppRunning(t *testing.T) {
+	c, f, _ := newTestClient(t)
+	a := NewAppState(c)
+	done := make(chan error, 1)
+	go func() { done <- a.Stop("com.other") }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Stop waited on another app's socket")
+	}
+	for _, l := range f.sent() {
+		if strings.HasPrefix(l, "am force-stop") {
+			t.Fatalf("stopped the running app: %q", f.sent())
+		}
+	}
+	// The running app itself is stopped.
+	if err := a.Stop("dev.maestrorunner.sample"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(f.sent(), "|"); !strings.Contains(got, "am force-stop dev.maestrorunner.sample") {
+		t.Fatalf("sent = %q", got)
 	}
 }
 

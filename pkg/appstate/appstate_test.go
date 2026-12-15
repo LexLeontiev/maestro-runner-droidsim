@@ -1,6 +1,7 @@
 package appstate
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -129,8 +130,8 @@ func TestSaveReplacesOlderSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 {
-		t.Fatalf("temp dirs left: %v", entries)
+	if names := entryNames(entries); names != ".lock s" {
+		t.Fatalf("entries = %q, want the lock and the snapshot", names)
 	}
 }
 
@@ -237,5 +238,218 @@ func TestCopyTreeRefusesExistingDst(t *testing.T) {
 	src, dst := t.TempDir(), t.TempDir()
 	if err := CopyTree(src, dst); err == nil {
 		t.Fatal("copy over an existing dst: no error")
+	}
+}
+
+func entryNames(entries []os.DirEntry) string {
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return strings.Join(names, " ")
+}
+
+// saved returns an instance with data in all three app folders, saved as
+// "s" and then changed to "current".
+func saved(t *testing.T, clone func(src, dst string) error) (inst string, store *Store, files []string) {
+	t.Helper()
+	inst = t.TempDir()
+	store = &Store{Root: t.TempDir(), Clone: clone}
+	for _, rel := range AppFolders(pkg) {
+		files = append(files, filepath.Join(inst, rel, "f"))
+	}
+	for _, f := range files {
+		write(t, f, "saved")
+	}
+	if _, err := store.Save(inst, pkg, "s", apkA, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		write(t, f, "current")
+	}
+	return inst, store, files
+}
+
+// assertUnchanged checks a failed restore left every folder as it was and
+// no stage or old copies behind.
+func assertUnchanged(t *testing.T, inst string, files []string) {
+	t.Helper()
+	for _, f := range files {
+		if got := read(t, f); got != "current" {
+			t.Fatalf("%s = %q after a failed restore", f, got)
+		}
+	}
+	for _, rel := range AppFolders(pkg) {
+		left, _ := filepath.Glob(filepath.Join(inst, rel) + ".*")
+		if len(left) > 0 {
+			t.Fatalf("leftovers: %v", left)
+		}
+	}
+}
+
+func TestRestoreIsAllOrNothing(t *testing.T) {
+	t.Run("second clone fails", func(t *testing.T) {
+		inst, store, files := saved(t, CopyTree)
+		n := 0
+		store.Clone = func(src, dst string) error {
+			n++
+			if n == 2 {
+				return errors.New("disk full")
+			}
+			return CopyTree(src, dst)
+		}
+		if _, err := store.Restore(inst, pkg, "s", apkA); err == nil || !strings.Contains(err.Error(), "disk full") {
+			t.Fatalf("err = %v", err)
+		}
+		assertUnchanged(t, inst, files)
+	})
+	t.Run("third swap fails", func(t *testing.T) {
+		inst, store, files := saved(t, CopyTree)
+		third := filepath.Join(inst, AppFolders(pkg)[2])
+		rename = func(from, to string) error {
+			if strings.HasPrefix(from, third+".restore-") {
+				return errors.New("rename refused")
+			}
+			return os.Rename(from, to)
+		}
+		defer func() { rename = os.Rename }()
+		if _, err := store.Restore(inst, pkg, "s", apkA); err == nil || !strings.Contains(err.Error(), "rename refused") {
+			t.Fatalf("err = %v", err)
+		}
+		assertUnchanged(t, inst, files)
+	})
+}
+
+func TestRestoreRemovesLeftovers(t *testing.T) {
+	inst, store, files := saved(t, CopyTree)
+	dst := filepath.Join(inst, AppFolders(pkg)[0])
+	write(t, filepath.Join(dst+".restore-99999", "junk"), "x")
+	write(t, filepath.Join(dst+".old-99999", "junk"), "x")
+	if _, err := store.Restore(inst, pkg, "s", apkA); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if got := read(t, f); got != "saved" {
+			t.Fatalf("%s = %q", f, got)
+		}
+	}
+	if left, _ := filepath.Glob(dst + ".*"); len(left) > 0 {
+		t.Fatalf("leftovers: %v", left)
+	}
+}
+
+func TestRestoreRefusesSymlinkedSource(t *testing.T) {
+	inst, store, files := saved(t, CopyTree)
+	src := filepath.Join(store.Path(pkg, "s"), "files", AppFolders(pkg)[1])
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Restore(inst, pkg, "s", apkA); err == nil || !strings.Contains(err.Error(), "is not a directory") {
+		t.Fatalf("err = %v", err)
+	}
+	assertUnchanged(t, inst, files)
+}
+
+func TestLoadRefusesTamperedManifest(t *testing.T) {
+	folders := func(rels ...string) []Folder {
+		var out []Folder
+		for _, r := range rels {
+			out = append(out, Folder{Path: r, Present: true})
+		}
+		return out
+	}
+	all := AppFolders(pkg)
+	for _, tc := range []struct {
+		name string
+		edit func(m *Manifest)
+		want string
+	}{
+		{"extra folder", func(m *Manifest) { m.Folders = append(m.Folders, Folder{Path: "data/data/other"}) }, "4 folders"},
+		{"foreign folder", func(m *Manifest) { m.Folders[0].Path = "data/data/other" }, "unexpected or repeated folder"},
+		{"repeated folder", func(m *Manifest) { m.Folders = folders(all[0], all[0], all[1]) }, "unexpected or repeated folder"},
+		{"no folders", func(m *Manifest) { m.Folders = nil }, "0 folders"},
+		{"app id", func(m *Manifest) { m.AppID = "com.other" }, "belongs to com.other"},
+		{"name", func(m *Manifest) { m.Name = "other" }, `named "other"`},
+		{"version 0", func(m *Manifest) { m.Version = 0 }, "version 0"},
+		{"newer version", func(m *Manifest) { m.Version = 99 }, "newer maestro-runner"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inst, store, files := saved(t, CopyTree)
+			mf := filepath.Join(store.Path(pkg, "s"), "manifest.json")
+			var m Manifest
+			if err := json.Unmarshal([]byte(read(t, mf)), &m); err != nil {
+				t.Fatal(err)
+			}
+			tc.edit(&m)
+			b, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, mf, string(b))
+			if _, err := store.Restore(inst, pkg, "s", apkA); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			assertUnchanged(t, inst, files)
+		})
+	}
+}
+
+func TestSaveKeepsOlderSnapshotWhenSwapFails(t *testing.T) {
+	inst, store, _ := saved(t, CopyTree)
+	rename = func(from, to string) error {
+		if strings.Contains(filepath.Base(from), ".tmp-") {
+			return errors.New("rename refused")
+		}
+		return os.Rename(from, to)
+	}
+	defer func() { rename = os.Rename }()
+	if _, err := store.Save(inst, pkg, "s", apkA, ""); err == nil {
+		t.Fatal("no error")
+	}
+	if got := read(t, filepath.Join(store.Path(pkg, "s"), "files", AppFolders(pkg)[0], "f")); got != "saved" {
+		t.Fatalf("older snapshot = %q", got)
+	}
+	entries, err := os.ReadDir(filepath.Join(store.Root, pkg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := entryNames(entries); names != ".lock s" {
+		t.Fatalf("entries = %q", names)
+	}
+}
+
+func TestIdentifyAPKs(t *testing.T) {
+	dir := t.TempDir()
+	base, split := filepath.Join(dir, "base.apk"), filepath.Join(dir, "split_config.arm64_v8a.apk")
+	write(t, base, "base")
+	write(t, split, "split-1")
+	files := []APKFile{{Host: split, Device: "/data/app/x/split_config.arm64_v8a.apk"}, {Host: base, Device: "/data/app/x/base.apk"}}
+	a, err := IdentifyAPKs(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Path != "/data/app/x/base.apk" || a.Size != int64(len("base")+len("split-1")) {
+		t.Fatalf("apk = %+v", a)
+	}
+	one, err := IdentifyAPK(base, "/data/app/x/base.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.SHA256 == a.SHA256 {
+		t.Fatal("the split is not part of the identity")
+	}
+	write(t, split, "split-2")
+	b, err := IdentifyAPKs(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if SameBuild(a, b) == nil {
+		t.Fatal("a changed split compares as the same build")
+	}
+	if _, err := IdentifyAPKs(nil); err == nil {
+		t.Fatal("no files: no error")
 	}
 }

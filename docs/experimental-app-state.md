@@ -36,15 +36,22 @@ On macOS the copy is an APFS copy-on-write clone (`clonefile`), so it takes mill
 On Linux, or across volumes, it falls back to a plain recursive copy.
 
 Snapshots live in `~/.cache/maestro-runner/app-state/<pkg>/<name>/`. Change the root with `--app-state-dir DIR` or
-`MAESTRO_APP_STATE_DIR`. Saving the same name again replaces the snapshot. Each snapshot has a `manifest.json` with
-the APK's identity (`pm path`, size, mtime, SHA-256 of `base.apk`), the droidsim (apksim pack) version and the time
-it was created.
+`MAESTRO_APP_STATE_DIR`. Saving the same name again replaces the snapshot; the old one is kept until the new one is in
+place. An flock on `<root>/<pkg>/.lock` keeps two runners from saving or restoring one app's snapshots at once. Each
+snapshot has a `manifest.json` with the APK's identity (every APK file `pm path` lists, so `base.apk` and any splits:
+total size, newest mtime, SHA-256), the droidsim (apksim pack) version and the time it was created.
 
 ## Guards
 
-- Restoring into a different build of the app fails with a clear message (the SHA-256 or size of `base.apk`
-  differs). Save the state again with the new build. Reinstalling the same build is fine.
-- A restore copies into a staging folder first, so a failed restore leaves the app's data as it was.
+- Restoring into a different build of the app fails with a clear message (the SHA-256 or size of the APK files
+  differs, a split included). Save the state again with the new build. Reinstalling the same build is fine.
+- A restore is all or nothing: it clones every folder into a staging folder next to its target first, then swaps
+  the targets, moving the old folders aside. If any step fails, the old folders are put back and the stages
+  removed, so a failed restore leaves the app's data as it was. Stages a killed run left behind are removed on the
+  next restore.
+- The manifest is checked before anything changes: its app id and name must match, and its folder list must be
+  exactly the app's three data folders. A snapshot folder that is a symlink is refused.
+- Bad names (anything but letters, digits, `.`, `_` and `-`) fail before the app is stopped.
 - A different droidsim version only logs a warning.
 - On any other target (emulator, phone, iOS, web), both commands fail with
   "saveAppState/restoreAppState are experimental and droidsim-only".

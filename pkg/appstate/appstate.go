@@ -15,8 +15,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -129,16 +131,18 @@ func (s *Store) Path(appID, name string) string {
 // Save snapshots appID's folders under instanceDir as name, replacing an
 // older snapshot of that name. The app must not be running.
 func (s *Store) Save(instanceDir, appID, name string, apk APK, droidsimVersion string) (*Manifest, error) {
-	if err := CheckName("appId", appID); err != nil {
-		return nil, err
-	}
-	if err := CheckName("app state name", name); err != nil {
+	if err := checkNames(appID, name); err != nil {
 		return nil, err
 	}
 	parent := filepath.Join(s.Root, appID)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return nil, err
 	}
+	unlock, err := lockDir(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	tmp, err := os.MkdirTemp(parent, "."+name+".tmp-")
 	if err != nil {
 		return nil, err
@@ -187,23 +191,33 @@ func (s *Store) Save(instanceDir, appID, name string, apk APK, droidsimVersion s
 	if err := os.WriteFile(filepath.Join(tmp, "manifest.json"), append(data, '\n'), 0o644); err != nil {
 		return nil, err
 	}
+	// Move an older snapshot aside first, so a failed swap keeps it.
 	final := s.Path(appID, name)
-	if err := os.RemoveAll(final); err != nil {
-		return nil, err
+	old := filepath.Join(parent, "."+name+".old-"+strconv.Itoa(os.Getpid()))
+	_ = os.RemoveAll(old)
+	hadOld := false
+	if _, err := os.Lstat(final); err == nil {
+		if err := rename(final, old); err != nil {
+			return nil, err
+		}
+		hadOld = true
 	}
-	if err := os.Rename(tmp, final); err != nil {
+	if err := rename(tmp, final); err != nil {
+		if hadOld {
+			_ = rename(old, final)
+		}
 		return nil, err
 	}
 	keep = true
+	if hadOld {
+		_ = os.RemoveAll(old)
+	}
 	return m, nil
 }
 
-// Load reads the manifest of appID's snapshot name.
+// Load reads and checks the manifest of appID's snapshot name.
 func (s *Store) Load(appID, name string) (*Manifest, error) {
-	if err := CheckName("appId", appID); err != nil {
-		return nil, err
-	}
-	if err := CheckName("app state name", name); err != nil {
+	if err := checkNames(appID, name); err != nil {
 		return nil, err
 	}
 	dir := s.Path(appID, name)
@@ -221,64 +235,179 @@ func (s *Store) Load(appID, name string) (*Manifest, error) {
 	if m.Version > manifestVersion {
 		return nil, fmt.Errorf("app state %q was saved by a newer maestro-runner (manifest version %d)", name, m.Version)
 	}
+	if err := m.check(appID, name); err != nil {
+		return nil, fmt.Errorf("app state %q: bad manifest %s: %w", name, dir, err)
+	}
 	return &m, nil
 }
 
+// check refuses a manifest that is not exactly what Save writes for appID's
+// name: the folder list must be AppFolders(appID), each once.
+func (m *Manifest) check(appID, name string) error {
+	if m.Version <= 0 {
+		return fmt.Errorf("version %d", m.Version)
+	}
+	if m.AppID != appID {
+		return fmt.Errorf("it belongs to %s, not %s", m.AppID, appID)
+	}
+	if m.Name != name {
+		return fmt.Errorf("it is named %q", m.Name)
+	}
+	want := map[string]bool{}
+	for _, rel := range AppFolders(appID) {
+		want[filepath.ToSlash(rel)] = true
+	}
+	if len(m.Folders) != len(want) {
+		return fmt.Errorf("%d folders, want %d", len(m.Folders), len(want))
+	}
+	for _, f := range m.Folders {
+		if !want[f.Path] {
+			return fmt.Errorf("unexpected or repeated folder %s", f.Path)
+		}
+		delete(want, f.Path)
+	}
+	return nil
+}
+
+// rename is os.Rename; tests replace it to fail a swap.
+var rename = os.Rename
+
+// swap is one app folder of a restore.
+type swap struct {
+	dst, stage, old string
+	present         bool // the snapshot has the folder (else it is removed)
+	hadOld          bool // dst existed and was moved to old
+}
+
 // Restore replaces appID's folders under instanceDir with snapshot name. It
-// fails, changing nothing, when the snapshot was taken from another build of
-// the app than apk. The app must not be running.
+// is all or nothing: every folder is cloned next to its target first, then
+// the targets are swapped, and a failure puts the old folders back. It fails,
+// changing nothing, when the snapshot was taken from another build of the app
+// than apk. The app must not be running.
 func (s *Store) Restore(instanceDir, appID, name string, apk APK) (*Manifest, error) {
+	if err := checkNames(appID, name); err != nil {
+		return nil, err
+	}
+	parent := filepath.Join(s.Root, appID)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return nil, err
+	}
+	unlock, err := lockDir(parent)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	m, err := s.Load(appID, name)
 	if err != nil {
 		return nil, err
 	}
-	if m.AppID != appID {
-		return nil, fmt.Errorf("app state %q belongs to %s, not %s", name, m.AppID, appID)
-	}
 	if err := SameBuild(m.APK, apk); err != nil {
 		return nil, fmt.Errorf("app state %q of %s: %w; save it again with this build", name, appID, err)
 	}
+
 	dir := s.Path(appID, name)
+	pid := strconv.Itoa(os.Getpid())
+	var swaps []*swap
+	cleanup := func() {
+		for _, w := range swaps {
+			if w.stage != "" {
+				_ = os.RemoveAll(w.stage)
+			}
+		}
+	}
+	// 1. Stage every present folder next to its target.
 	for _, f := range m.Folders {
 		rel := filepath.FromSlash(f.Path)
-		if !isAppFolder(appID, rel) {
-			return nil, fmt.Errorf("app state %q: unexpected folder %s in manifest", name, f.Path)
-		}
 		dst := filepath.Join(instanceDir, rel)
+		removeLeftovers(dst)
+		w := &swap{dst: dst, old: dst + ".old-" + pid, present: f.Present}
+		swaps = append(swaps, w)
 		if !f.Present {
-			if err := os.RemoveAll(dst); err != nil {
-				return nil, err
-			}
 			continue
 		}
+		src := filepath.Join(dir, "files", rel)
+		fi, err := os.Lstat(src)
+		if err != nil {
+			cleanup()
+			return nil, fmt.Errorf("app state %q: %w", name, err)
+		}
+		if !fi.IsDir() {
+			cleanup()
+			return nil, fmt.Errorf("app state %q: %s is not a directory", name, src)
+		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			cleanup()
 			return nil, err
 		}
-		// Clone next to dst first, so a failed copy leaves dst as it was.
-		stage := dst + ".restore-" + strconv.Itoa(os.Getpid())
-		_ = os.RemoveAll(stage)
-		if err := s.Clone(filepath.Join(dir, "files", rel), stage); err != nil {
-			_ = os.RemoveAll(stage)
+		w.stage = dst + ".restore-" + pid
+		if err := s.Clone(src, w.stage); err != nil {
+			cleanup()
 			return nil, fmt.Errorf("app state: copy into %s: %w", dst, err)
 		}
-		if err := os.RemoveAll(dst); err != nil {
-			_ = os.RemoveAll(stage)
-			return nil, err
+	}
+	// 2. Swap: move each target aside, then the stage in.
+	var done []*swap
+	rollback := func() {
+		for i := len(done) - 1; i >= 0; i-- {
+			w := done[i]
+			if w.present {
+				_ = os.RemoveAll(w.dst)
+			}
+			if w.hadOld {
+				_ = rename(w.old, w.dst)
+			}
 		}
-		if err := os.Rename(stage, dst); err != nil {
-			return nil, err
+		cleanup()
+	}
+	for _, w := range swaps {
+		if _, err := os.Lstat(w.dst); err == nil {
+			if err := rename(w.dst, w.old); err != nil {
+				rollback()
+				return nil, fmt.Errorf("app state: restore %s: %w", w.dst, err)
+			}
+			w.hadOld = true
+		}
+		if w.present {
+			if err := rename(w.stage, w.dst); err != nil {
+				if w.hadOld {
+					_ = rename(w.old, w.dst)
+				}
+				rollback()
+				return nil, fmt.Errorf("app state: restore %s: %w", w.dst, err)
+			}
+		}
+		done = append(done, w)
+	}
+	// 3. Commit: drop the old copies.
+	for _, w := range done {
+		if w.hadOld {
+			_ = os.RemoveAll(w.old)
 		}
 	}
 	return m, nil
 }
 
-func isAppFolder(appID, rel string) bool {
-	for _, f := range AppFolders(appID) {
-		if f == rel {
-			return true
+// removeLeftovers removes the stage and old copies of dst a killed restore
+// left behind. The droidsim instance is claimed by one runner at a time.
+func removeLeftovers(dst string) {
+	for _, pat := range []string{".restore-*", ".old-*"} {
+		matches, _ := filepath.Glob(globEscape(dst) + pat)
+		for _, p := range matches {
+			_ = os.RemoveAll(p)
 		}
 	}
-	return false
+}
+
+func globEscape(p string) string {
+	r := strings.NewReplacer(`*`, `\*`, `?`, `\?`, `[`, `\[`)
+	return r.Replace(p)
+}
+
+func checkNames(appID, name string) error {
+	if err := CheckName("appId", appID); err != nil {
+		return err
+	}
+	return CheckName("app state name", name)
 }
 
 func (s *Store) now() time.Time {
@@ -289,7 +418,8 @@ func (s *Store) now() time.Time {
 }
 
 // SameBuild reports, as an error, whether saved and installed differ. The
-// SHA-256 of base.apk decides: a reinstall of the same build passes.
+// SHA-256 of the installed APK files (base and splits) decides: a reinstall
+// of the same build passes.
 func SameBuild(saved, installed APK) error {
 	if saved.SHA256 == "" || installed.SHA256 == "" {
 		return fmt.Errorf("the APK identity is unknown")
@@ -315,33 +445,78 @@ var (
 	apkHashes   = map[string]string{}
 )
 
+// APKFile is one installed APK file (base or split) of an app.
+type APKFile struct {
+	Host   string // path on the host
+	Device string // path on the device, from `pm path`
+}
+
 // IdentifyAPK returns the identity of the APK at hostPath, whose device path
 // is devicePath.
 func IdentifyAPK(hostPath, devicePath string) (APK, error) {
+	return IdentifyAPKs([]APKFile{{Host: hostPath, Device: devicePath}})
+}
+
+// IdentifyAPKs returns the identity of an app installed as files (base.apk
+// and any splits). One file's SHA256 is its hash; several files hash their
+// sorted "name sha256" lines, so a changed split is a different build. Path
+// is the base.apk device path (else the first file's), Size the total.
+func IdentifyAPKs(files []APKFile) (APK, error) {
+	if len(files) == 0 {
+		return APK{}, fmt.Errorf("app state: no installed APK")
+	}
+	var out APK
+	var lines []string
+	var newest time.Time
+	for _, f := range files {
+		sum, fi, err := hashFile(f.Host)
+		if err != nil {
+			return APK{}, err
+		}
+		out.Size += fi.Size()
+		if fi.ModTime().After(newest) {
+			newest = fi.ModTime()
+		}
+		if out.Path == "" || strings.HasSuffix(f.Device, "/base.apk") {
+			out.Path = f.Device
+		}
+		lines = append(lines, path.Base(f.Device)+" "+sum)
+		out.SHA256 = sum
+	}
+	if len(files) > 1 {
+		sort.Strings(lines)
+		h := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+		out.SHA256 = hex.EncodeToString(h[:])
+	}
+	out.ModTime = newest.UTC().Format(time.RFC3339Nano)
+	return out, nil
+}
+
+func hashFile(hostPath string) (string, os.FileInfo, error) {
 	fi, err := os.Stat(hostPath)
 	if err != nil {
-		return APK{}, fmt.Errorf("app state: installed APK: %w", err)
+		return "", nil, fmt.Errorf("app state: installed APK: %w", err)
 	}
-	mod := fi.ModTime().UTC().Format(time.RFC3339Nano)
-	key := hostPath + "\x00" + strconv.FormatInt(fi.Size(), 10) + "\x00" + mod
+	key := hostPath + "\x00" + strconv.FormatInt(fi.Size(), 10) + "\x00" + fi.ModTime().UTC().Format(time.RFC3339Nano)
 	apkHashesMu.Lock()
 	sum, ok := apkHashes[key]
 	apkHashesMu.Unlock()
-	if !ok {
-		f, err := os.Open(hostPath)
-		if err != nil {
-			return APK{}, fmt.Errorf("app state: installed APK: %w", err)
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		_ = f.Close()
-		if err != nil {
-			return APK{}, fmt.Errorf("app state: hash %s: %w", hostPath, err)
-		}
-		sum = hex.EncodeToString(h.Sum(nil))
-		apkHashesMu.Lock()
-		apkHashes[key] = sum
-		apkHashesMu.Unlock()
+	if ok {
+		return sum, fi, nil
 	}
-	return APK{Path: devicePath, Size: fi.Size(), ModTime: mod, SHA256: sum}, nil
+	f, err := os.Open(hostPath)
+	if err != nil {
+		return "", nil, fmt.Errorf("app state: installed APK: %w", err)
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	_ = f.Close()
+	if err != nil {
+		return "", nil, fmt.Errorf("app state: hash %s: %w", hostPath, err)
+	}
+	sum = hex.EncodeToString(h.Sum(nil))
+	apkHashesMu.Lock()
+	apkHashes[key] = sum
+	apkHashesMu.Unlock()
+	return sum, fi, nil
 }
