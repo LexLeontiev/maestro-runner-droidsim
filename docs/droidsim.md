@@ -198,6 +198,12 @@ Each droidsim instance needs its own port and its own instance name. maestro-run
 
 Memory: each instance is about 0.5 GB. Budget accordingly on a 32 GB Mac next to Gradle builds.
 
+## Experimental: app-state snapshots
+
+Two fork-only flow commands, `saveAppState: <name>` and `restoreAppState: <name>`, snapshot an app's data folders
+on droidsim and put them back, so a flow can start already logged in instead of logging in through the UI. They are
+droidsim-only, outside Maestro's schema and removable. See [experimental-app-state.md](experimental-app-state.md).
+
 ## End-to-end suite
 
 The sample app in `testapps/android/` and the flows in `e2e/flows/` exercise both targets:

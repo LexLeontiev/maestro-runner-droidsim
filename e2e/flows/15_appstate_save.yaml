@@ -1,0 +1,19 @@
+appId: dev.maestrorunner.sample
+name: EXPERIMENTAL app state - log in through the UI, then saveAppState
+tags: [droidsim-only, experimental-app-state]
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: nav_login
+- tapOn:
+    id: login_user
+- inputText: alice
+- tapOn:
+    id: login_password
+- inputText: secret
+- hideKeyboard
+- tapOn:
+    id: login_submit
+- assertVisible: "Welcome, alice"
+- saveAppState: logged_in

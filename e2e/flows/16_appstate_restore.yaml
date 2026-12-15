@@ -1,0 +1,19 @@
+appId: dev.maestrorunner.sample
+name: EXPERIMENTAL app state - restoreAppState, launchApp, already logged in
+tags: [droidsim-only, experimental-app-state]
+---
+# Flow 15 saves the snapshot. Order-safe: when it is missing (this flow run
+# alone or before 15), the optional restore fails, the app starts logged out,
+# and flow 15 runs first to make it.
+- restoreAppState:
+    name: logged_in
+    optional: true
+- launchApp
+- runFlow:
+    when:
+      visible: "Login"
+    commands:
+      - runFlow: 15_appstate_save.yaml
+      - restoreAppState: logged_in
+      - launchApp
+- assertVisible: "Logged in as alice"

@@ -187,8 +187,9 @@ func createDroidsimDriver(cfg *RunConfig, dev *device.AndroidDevice, info device
 		AppVersion:   appVersion,
 		AppBuild:     appBuild,
 	}
-	driver, client := dsdriver.New(sock, dev, platformInfo)
+	uiaDriver, client := dsdriver.New(sock, dev, platformInfo)
 	client.SetSettleMode(cfg.SettleMode)
+	driver := dsdriver.WithAppState(uiaDriver, client) // EXPERIMENTAL app state
 	printSetupSuccess(fmt.Sprintf("droidsim driver ready (%s, %dx%d)", sock.Instance(), screenW, screenH))
 
 	droidsimDrivers.Store(core.Driver(driver), struct{}{})

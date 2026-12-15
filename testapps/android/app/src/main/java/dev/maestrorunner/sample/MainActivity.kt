@@ -89,6 +89,7 @@ private fun HomeScreen(onOpenLegacy: () -> Unit, go: (String) -> Unit) {
         NavButton("Legacy View", "nav_legacy") { onOpenLegacy() }
         NavButton("Stack", "nav_stack") { go("stack1") }
         NavButton("Delayed", "nav_delayed") { go("delayed") }
+        LoginNavButton()
     }
 }
 

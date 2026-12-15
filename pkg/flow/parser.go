@@ -236,6 +236,9 @@ func parseStep(node *yaml.Node, sourcePath string) (Step, error) {
 	if step, ok, err := parseLegacyAction(node, sourcePath); ok {
 		return step, err
 	}
+	if step, ok, err := parseAppStateStep(node, sourcePath); ok { // EXPERIMENTAL app state
+		return step, err
+	}
 
 	stepType, valueNode := extractStepType(node)
 	if stepType == "" || valueNode == nil {
