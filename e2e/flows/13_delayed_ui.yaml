@@ -18,9 +18,11 @@ name: UI that appears after a delay (settle mode must wait for it)
 # every settle mode.
 - tapOn: "Load quietly"
 - assertVisible: "Quiet data loaded"
-# A condition on an element that is already there resolves at once.
+# A notVisible condition on an element that is not there runs its block.
+# "Saved" only shows up if it did.
 - runFlow:
     when:
       notVisible: "Not on this screen"
     commands:
-      - assertVisible: "Delayed Screen"
+      - tapOn: "Save"
+- assertVisible: "Saved"

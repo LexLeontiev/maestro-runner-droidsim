@@ -6,7 +6,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
+
+// modeBits is what CopyTree keeps of a mode.
+const modeBits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
 
 // CloneTree copies the tree src to dst (which must not exist): a
 // copy-on-write clone where the platform and filesystem allow it (APFS),
@@ -24,7 +28,15 @@ func CopyTree(src, dst string) error {
 	if _, err := os.Lstat(dst); err == nil {
 		return fmt.Errorf("%s already exists", dst)
 	}
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	// Directory modes and times are set last: filling a directory changes its
+	// mtime and needs it writable.
+	type dirMeta struct {
+		path  string
+		mode  os.FileMode
+		mtime time.Time
+	}
+	var dirs []dirMeta
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -39,6 +51,7 @@ func CopyTree(src, dst string) error {
 		}
 		switch {
 		case d.IsDir():
+			dirs = append(dirs, dirMeta{target, info.Mode() & modeBits, info.ModTime()})
 			return os.MkdirAll(target, info.Mode().Perm()|0o700)
 		case info.Mode()&os.ModeSymlink != 0:
 			link, err := os.Readlink(path)
@@ -47,7 +60,7 @@ func CopyTree(src, dst string) error {
 			}
 			return os.Symlink(link, target)
 		case info.Mode().IsRegular():
-			if err := copyFile(path, target, info.Mode().Perm()); err != nil {
+			if err := copyFile(path, target, info.Mode()&modeBits); err != nil {
 				return err
 			}
 			return os.Chtimes(target, info.ModTime(), info.ModTime())
@@ -56,15 +69,27 @@ func CopyTree(src, dst string) error {
 			return nil
 		}
 	})
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i >= 0; i-- { // children before parents
+		if err := os.Chtimes(dirs[i].path, dirs[i].mtime, dirs[i].mtime); err != nil {
+			return err
+		}
+		if err := os.Chmod(dirs[i].path, dirs[i].mode); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func copyFile(src, dst string, perm os.FileMode) (err error) {
+func copyFile(src, dst string, mode os.FileMode) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode.Perm())
 	if err != nil {
 		return err
 	}
@@ -73,6 +98,8 @@ func copyFile(src, dst string, perm os.FileMode) (err error) {
 			err = cerr
 		}
 	}()
-	_, err = io.Copy(out, in)
-	return err
+	if _, err = io.Copy(out, in); err != nil {
+		return err
+	}
+	return out.Chmod(mode) // the umask narrowed the mode at create
 }

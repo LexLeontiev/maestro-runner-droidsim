@@ -6,9 +6,10 @@ listed under [What stays on an emulator](#what-stays-on-an-emulator).
 
 Why use it:
 
-- Starts in about 1 s, against a few seconds to minutes for an emulator.
-- About 0.5 GB of memory per instance, against about 4 GB for an API 37 emulator.
-- Flows run 2-3x faster than on an emulator, because taps, screenshots and view dumps go through a local control socket.
+- Starts in 1.1 s, against 5 s (snapshot) to 19 s (cold boot) for an emulator.
+- 0.33 GB of host memory idle (the engine process), against 4.5 GB for the emulator's `qemu` process (API 36).
+- The [benchmark](../README.md#benchmark)'s 9 flows run 1.6x faster than on an emulator with the same runner, and 2.8x
+  faster than Maestro CLI on an emulator. Taps, screenshots and view dumps go through a local control socket.
 
 ## Requirements
 
@@ -35,8 +36,12 @@ Or let maestro-runner start and stop the instance for the run:
 maestro-runner --start-droidsim test flows/
 ```
 
-`--start-droidsim` picks a free even port from 5584 to 5598 and stops what it started when the run ends. Set
-`MAESTRO_DROIDSIM_PORTS=5588-5598` to narrow the range. With `--parallel N` it starts N instances.
+`--start-droidsim` runs the flows on droidsim only. It reuses connected instances that no other runner holds, starts
+more on free even ports from 5584 to 5598 until it has one per `--parallel` slot, and stops what it started when the
+run ends. Set `MAESTRO_DROIDSIM_PORTS=5588-5598` to narrow the range.
+
+With `--android-target auto` (the default) the flag implies the `droidsim` target: connected phones and emulators are
+not used unless you list them in `--device`. Combining it with `--android-target emulator` is an error.
 
 The droidsim serial is `127.0.0.1:<port>`. Never assume a serial prefix: maestro-runner detects droidsim with
 `adb -s <serial> shell getprop ro.droidsim`, which prints `1` on droidsim.
@@ -59,7 +64,7 @@ maestro-runner --driver droidsim --device 127.0.0.1:5584 test flows/   # same re
 
 | Value | Meaning |
 |-------|---------|
-| `auto` (default) | Any Android device: droidsim, emulator or phone. |
+| `auto` (default) | Any Android device: droidsim, emulator or phone. With `--start-droidsim`, droidsim plus what `--device` lists. |
 | `droidsim` | Only droidsim devices. |
 | `emulator` | Any non-droidsim device: an emulator or a real phone. |
 
@@ -189,14 +194,16 @@ columns.
 
 Each droidsim instance needs its own port and its own instance name. maestro-runner uses `droidsim-<port>`.
 
-- `--start-droidsim --parallel N` starts N instances on free ports and runs one flow queue across them.
+- `--start-droidsim --parallel N` runs one flow queue across N instances: free connected ones, plus new ones on free
+  ports.
 - `MAESTRO_DROIDSIM_PORTS=5588-5598` limits which ports are used, which is useful when several agents or sessions share
   the machine.
 - Set the instance name with `MAESTRO_DROIDSIM_INSTANCE` when it is not `droidsim-<port>`. There is no
   `--droidsim-instance` flag.
 - Each instance is a separate app process. Two runs must not share a port.
 
-Memory: each instance is about 0.5 GB. Budget accordingly on a 32 GB Mac next to Gradle builds.
+Memory: an idle instance running the sample app uses 0.33 GB of host memory; your app will differ. Budget accordingly
+on a 32 GB Mac next to Gradle builds.
 
 ## Experimental: app-state snapshots
 
@@ -220,6 +227,12 @@ scripts/e2e.sh --target emulator --device emulator-5554
 - Reports and the `takeScreenshot` output go to `e2e/out/` (gitignored).
 
 ### Results
+
+The suite now has 16 flows. droidsim runs 15 and skips flow 12 (emulator-only); an emulator runs 13 and skips flows 11,
+15 and 16 (droidsim-only).
+
+The table below is dated: it covers flows 01-12 only, before flows 13-16 were added. For later droidsim timings see
+[Settle mode results](#settle-mode-results) and [Launch timing](#launch-timing).
 
 The 12 flows, measured on an M-series Mac (wall time of `scripts/e2e.sh`, including the Go build and APK install;
 droidsim also includes starting and stopping the instance). Flow 11 is droidsim-only and flow 12 emulator-only, so each
@@ -276,7 +289,8 @@ Show a progress indicator while waiting, use `extendedWaitUntil` (its own wait, 
 
 ### Settle mode results
 
-The e2e suite (13 flows, flow 12 skipped) on one droidsim instance, run interleaved: every flow passed in every run.
+The e2e suite as it was then (flows 01-14; 13 run, flow 12 skipped) on one droidsim instance, run interleaved: every
+flow passed in every run.
 
 - Before the launch-wait change: 10 runs in `fast` (130 of 130 flows passed) and 3 in `maestro`.
 - After it, and with settling limited to conditions and scroll finds: 4 runs in `fast` and 1 in `maestro`.
@@ -295,7 +309,7 @@ are in brackets).
 
 ## Unit tests
 
-No unit test needs a live device, except those behind the `droidsim_e2e` build tag:
+No unit test needs a live device. The end-to-end coverage is [`scripts/e2e.sh`](#end-to-end-suite).
 
 ```bash
 go test ./pkg/droidsim/... ./pkg/driver/droidsim/... ./pkg/executor/...

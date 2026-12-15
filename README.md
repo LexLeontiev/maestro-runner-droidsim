@@ -4,8 +4,8 @@
 
 ### Your Maestro flows on Android, without an emulator.
 
-Same YAML. Same commands. The Android target starts in **about 1 second**, uses **about 0.3 GB** instead
-of 4.5 GB, and runs the same suite **2.8× faster than Maestro on an emulator**.
+Same YAML. Same commands. The Android target starts in **about 1 second**, uses **0.33 GB** of host memory
+instead of 4.5 GB, and runs the same 9 flows **2.8× faster than Maestro CLI on an emulator**.
 
 ![Maestro YAML compatible](https://img.shields.io/badge/Maestro_YAML-drop--in_compatible-3a9d5c?style=for-the-badge)
 ![droidsim boot ~1 s](https://img.shields.io/badge/droidsim_boot-~1_s-3a9d5c?style=for-the-badge)
@@ -33,11 +33,11 @@ could use it, because droidsim can't host the on-device instrumentation that Mae
 This fork of [maestro-runner](https://github.com/devicelab-dev/maestro-runner) adds a **native droidsim driver**. It
 drives the UI through droidsim's own control socket, which we
 [reverse-engineered and documented](https://gist.github.com/tajchert/c7e45d3c9037e4a82995e634a4856766). Your existing
-Maestro flows run on it unchanged. The few that need a real emulator (Google Play Services, system UI, permission
-dialogs) are tagged and routed to one automatically.
+Maestro flows run on it unchanged. Tag the few that need a real emulator (Google Play Services, system UI,
+permission dialogs): they go to an emulator or phone in the run, or are reported as skipped.
 
 ```bash
-maestro-runner --start-droidsim test flows/     # boots droidsim (~1 s) if none is running, runs every flow, shuts it down
+maestro-runner --start-droidsim test flows/     # boots droidsim (~1 s) if none is free, runs the flows, shuts it down
 ```
 
 **Same three flows (form input, dialog, back stack), same app, real time.** Each clock starts when its command does:
@@ -57,11 +57,10 @@ maestro-runner --start-droidsim test flows/     # boots droidsim (~1 s) if none 
 | Same 9 flows ([benchmark](#benchmark)) | 127.5 s | **45.7 s (2.8× faster)** |
 | Runner memory | ~370 MB (JVM) | **~38 MB** (Go binary) |
 | Flow syntax | Maestro YAML | **the same Maestro YAML** |
-| Parallel devices on a 32 GB Mac | a few | **many**: one instance per port |
 | Google Play Services, system UI | ✅ | on an emulator, routed per flow with tags |
 
-- ⚡ **Fast feedback**: a fresh device in about 1 s for every run, and the whole suite 2.8× faster. No long-lived emulator
-  to look after.
+- ⚡ **Fast feedback**: a fresh device in about 1 s for every run, and the benchmark suite 2.8× faster than Maestro CLI
+  on an emulator. No long-lived emulator to look after.
 - 🔁 **Drop-in**: the same `.yaml` flows, `config.yaml`, `runFlow`, `runScript`, `env` and tags. No rewrite.
 - 🎯 **Run only what fits**: everything on droidsim by default, selected flows on an emulator or phone, or both in
   one parallel run.
@@ -79,6 +78,10 @@ maestro-runner --start-droidsim test flows/     # boots droidsim (~1 s) if none 
 | **maestro-runner + droidsim** (this fork) | 43.4 s | 45.7 s | 46.0 s | **45.7 s** | **2.8× faster** |
 | maestro-runner + emulator (devicelab driver) | 71.4 s | 75.1 s | 78.3 s | 75.1 s | 1.7× faster |
 | Maestro CLI 2.14.0 + emulator | 134.6 s | 123.5 s | 127.5 s | 127.5 s | baseline |
+
+With the same runner on both targets, droidsim is 1.6× faster than the emulator (45.7 s vs 75.1 s). These runs date
+from 2026-12-14, before droidsim's [settle mode](docs/droidsim.md#settle-mode) and faster
+[launch waits](docs/droidsim.md#launch-timing), which are measured there.
 
 And before the first flow even starts, the device has to exist:
 
@@ -101,12 +104,12 @@ by deliberate waiting and scrolling (`scrollUntilVisible` over a long list, `ret
 <summary><b>How it was measured</b></summary>
 <br>
 
-- **Machine:** Apple M-series Mac, 32 GB RAM. Maestro CLI 2.14.0 on JDK 21. This fork at the commit of this README.
+- **Machine:** Apple M-series Mac, 32 GB RAM. Maestro CLI 2.14.0 on JDK 21. This fork as of 2026-12-14.
 - **Devices:** emulator AVD `pixel` (API 36, headless) for Maestro and maestro-runner; droidsim (API 37) for the fork.
 - **Flows:** `e2e/flows/01, 03–10` against the sample app in `testapps/android`. That's 9 flows covering `clearState`,
   forms, scrolling, dialogs, a classic View screen, the back stack, subflows with `env`, JavaScript, `repeat` and
-  `retry`. All three setups passed 9/9 on every run. Flow 02 is left out because Maestro 2.14 rejects its
-  `takeScreenshot` path (stricter output-folder check); the fork passes all 10.
+  `retry`. All three setups passed 9/9 on every run. Flow 02 was left out: Maestro 2.14 rejected the
+  `takeScreenshot` path it had then (stricter output-folder check). It now uses a plain name.
 - **Method:** 3 interleaved rounds (A, B, C per round), app reinstalled before each run, wall clock around the whole
   command (including runner startup), device already booted. Maestro's driver install was warmed up and not timed.
 - **Memory:** peak RSS of the runner (`/usr/bin/time -l`); idle RSS of the emulator `qemu` process vs droidsim's
@@ -181,7 +184,7 @@ maestro-runner --device 127.0.0.1:5584,emulator-5554 test flows/
 | Option | Meaning |
 |---|---|
 | `--android-target auto\|droidsim\|emulator` | which Android devices this run may use (env `MAESTRO_ANDROID_TARGET`) |
-| `--start-droidsim` | when no droidsim is connected, start instance(s) for the run and stop them after; one per `--parallel` slot |
+| `--start-droidsim` | run on droidsim: reuse free instances, start more up to `--parallel N`, stop the started ones after. With `auto` it means the `droidsim` target: phones and emulators join only if listed in `--device`. Not with `emulator` |
 | `--emulator-tags a,b` | extra tags that mean "emulator only" for your project, e.g. `maps,payments` |
 | `--settle-mode auto\|maestro\|fast` | `fast` ends `when`/`while` conditions and each scroll's find once the UI has settled instead of at the timeout; `auto` (default) is fast on droidsim only (env `MAESTRO_SETTLE_MODE`, [details](docs/droidsim.md#settle-mode)) |
 | `MAESTRO_DROIDSIM_PORTS=5588-5598` | ports `--start-droidsim` may use (default even ports 5584–5598) |
@@ -209,8 +212,8 @@ input`, `screencap` and `uiautomator` don't work either.
 
 What droidsim does have is an undocumented control socket for each running instance. The `droidsim` driver
 (`pkg/driver/droidsim`) talks to it directly. It turns the JSON view hierarchy into UI Automator page source, so the
-existing selector engine works unchanged, and sends touches, keys and IME text straight to the app. Most commands take
-single-digit milliseconds, with no on-device server and no HTTP round trips.
+existing selector engine works unchanged, and sends touches, keys and IME text straight to the app. View dumps and
+input take a few milliseconds, with no on-device server and no HTTP round trips.
 
 📖 **Protocol reference:** [droidsim (apksim) control socket: UI automation without UI Automator](https://gist.github.com/tajchert/c7e45d3c9037e4a82995e634a4856766).
 It covers the wire format, every command, the JSON schemas and the adb commands that are broken on droidsim. Use it to
@@ -244,8 +247,8 @@ On a droidsim device the `droidsim` driver is selected automatically: it's detec
 on the bundled sample app (`testapps/android`) and e2e flows:
 
 ```bash
-scripts/e2e.sh --target droidsim       # 11 flows; the emulator-only flow is skipped
-scripts/e2e.sh --target emulator       # the same flows on an emulator
+scripts/e2e.sh --target droidsim       # runs 15 of the 16 flows; the emulator-only one is skipped
+scripts/e2e.sh --target emulator       # runs 13; the three droidsim-only flows are skipped
 ```
 
 See **[docs/droidsim.md](docs/droidsim.md)** for targeting, parallel runs, troubleshooting and limitations.

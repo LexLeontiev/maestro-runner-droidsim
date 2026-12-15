@@ -5,6 +5,8 @@ tags: [droidsim-only, experimental-app-state]
 # Flow 15 saves the snapshot. Order-safe: when it is missing (this flow run
 # alone or before 15), the optional restore fails, the app starts logged out,
 # and flow 15 runs first to make it.
+- launchApp:
+    clearState: true
 - restoreAppState:
     name: logged_in
     optional: true
@@ -14,6 +16,11 @@ tags: [droidsim-only, experimental-app-state]
       visible: "Login"
     commands:
       - runFlow: 15_appstate_save.yaml
-      - restoreAppState: logged_in
-      - launchApp
+# The check itself. clearState wipes whatever the steps above left, so the app
+# is logged in again only if this restore puts the data back.
+- launchApp:
+    clearState: true
+- assertVisible: "Login"
+- restoreAppState: logged_in
+- launchApp
 - assertVisible: "Logged in as alice"

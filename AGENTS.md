@@ -10,6 +10,7 @@ real devices, iOS and web. Upstream is the `upstream` git remote; keep changes a
 - `pkg/driver/{devicelab,uiautomator2,appium,wda,devicelab_ios,devicelab_ios_legacy,browser,mock}` — drivers.
 - `pkg/driver/droidsim/` — droidsim Android driver (reuses `pkg/driver/uiautomator2` via its `UIA2Client` interface).
 - `pkg/droidsim/` — droidsim control-socket client, dump-views → UIAutomator XML, process start/stop.
+- `pkg/appstate/` — EXPERIMENTAL droidsim app-state snapshots (`docs/experimental-app-state.md`).
 - `pkg/device/` — adb wrapper, device info/detection. `pkg/executor/` — flow scheduling, parallel runs.
 - `drivers/` — prebuilt on-device agents (devicelab agent APKs are closed-source: never modify them).
 - `testapps/android/` — sample Android app used by e2e flows in `e2e/flows/`.
@@ -30,4 +31,4 @@ real devices, iOS and web. Upstream is the `upstream` git remote; keep changes a
 - droidsim adbd runs single commands only: no `;`, `&`, `&&`, `sh -c`. `adb shell input`, `screencap`, `uiautomator`,
   `monkey` and `am force-stop` are broken there; use the control socket (`pkg/droidsim`).
 - Keep emulator/device/iOS behaviour unchanged unless a droidsim branch needs it; droidsim code is gated on detection.
-- Tests: table tests with fakes; no test may need a live device unless tagged `//go:build droidsim_e2e`.
+- Tests: table tests with fakes; no unit test may need a live device. End-to-end coverage is `scripts/e2e.sh`.

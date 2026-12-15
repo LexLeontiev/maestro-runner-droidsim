@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -451,5 +452,159 @@ func TestIdentifyAPKs(t *testing.T) {
 	}
 	if _, err := IdentifyAPKs(nil); err == nil {
 		t.Fatal("no files: no error")
+	}
+}
+
+// killedSwap moves appID's first folder aside, as a restore killed between
+// its two renames leaves it.
+func killedSwap(t *testing.T, inst string) (dst, old string) {
+	t.Helper()
+	dst = filepath.Join(inst, AppFolders(pkg)[0])
+	old = dst + ".old-99999999"
+	if err := os.Rename(dst, old); err != nil {
+		t.Fatal(err)
+	}
+	return dst, old
+}
+
+func TestRestoreRecoversKilledSwap(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		apk  APK
+		fail bool // the clone
+		want string
+	}{
+		{name: "restore succeeds", apk: apkA},
+		{name: "staging fails", apk: apkA, fail: true, want: "disk full"},
+		{name: "refused snapshot", apk: APK{Size: 10, SHA256: "bbbb"}, want: "different APK build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inst, store, files := saved(t, CopyTree)
+			killedSwap(t, inst)
+			if tc.fail {
+				store.Clone = func(string, string) error { return errors.New("disk full") }
+			}
+			_, err := store.Restore(inst, pkg, "s", tc.apk)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := read(t, files[0]); got != "saved" {
+					t.Fatalf("%s = %q", files[0], got)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			assertUnchanged(t, inst, files)
+		})
+	}
+}
+
+func TestRestoreKeepsLeftoversUntilStaged(t *testing.T) {
+	inst, store, files := saved(t, CopyTree)
+	old := filepath.Join(inst, AppFolders(pkg)[0]) + ".old-99999999"
+	write(t, filepath.Join(old, "f"), "before the crash")
+	store.Clone = func(string, string) error { return errors.New("disk full") }
+	if _, err := store.Restore(inst, pkg, "s", apkA); err == nil {
+		t.Fatal("no error")
+	}
+	if got := read(t, filepath.Join(old, "f")); got != "before the crash" {
+		t.Fatalf("leftover = %q", got)
+	}
+	if got := read(t, files[0]); got != "current" {
+		t.Fatalf("%s = %q", files[0], got)
+	}
+}
+
+func TestSaveRecoversKilledSwap(t *testing.T) {
+	inst, store, _ := saved(t, CopyTree)
+	killedSwap(t, inst)
+	if _, err := store.Save(inst, pkg, "s2", apkA, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(store.Path(pkg, "s2"), "files", AppFolders(pkg)[0], "f")); got != "current" {
+		t.Fatalf("snapshot = %q", got)
+	}
+}
+
+func TestTidy(t *testing.T) {
+	const dead = "99999999"
+	live := strconv.Itoa(os.Getppid())
+	for _, tc := range []struct {
+		name    string
+		dirs    []string // before; each holds a file with its own name
+		want    string   // entries after
+		content string   // of s's file after
+	}{
+		{"stages removed", []string{"s", ".s.tmp-123", ".other.tmp-4"}, "s", "s"},
+		{"dead runner's old removed", []string{"s", ".s.old-" + dead}, "s", "s"},
+		{"live runner's old kept", []string{"s", ".s.old-" + live}, ".s.old-" + live + " s", "s"},
+		{"killed swap recovered", []string{".s.old-" + dead, ".s.tmp-7"}, "s", ".s.old-" + dead},
+		{"name containing .old-", []string{".a.old-1.tmp-5", "s"}, "s", "s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent := t.TempDir()
+			for _, d := range tc.dirs {
+				write(t, filepath.Join(parent, d, "f"), d)
+			}
+			if err := tidy(parent); err != nil {
+				t.Fatal(err)
+			}
+			entries, err := os.ReadDir(parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := entryNames(entries); got != tc.want {
+				t.Fatalf("entries = %q, want %q", got, tc.want)
+			}
+			if got := read(t, filepath.Join(parent, "s", "f")); got != tc.content {
+				t.Fatalf("s = %q, want %q", got, tc.content)
+			}
+		})
+	}
+}
+
+func TestRestoreRecoversKilledSnapshotSwap(t *testing.T) {
+	inst, store, files := saved(t, CopyTree)
+	final := store.Path(pkg, "s")
+	if err := os.Rename(final, filepath.Join(store.Root, pkg, ".s.old-99999999")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Restore(inst, pkg, "s", apkA); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, files[0]); got != "saved" {
+		t.Fatalf("%s = %q", files[0], got)
+	}
+}
+
+func TestCopyTreeKeepsModesAndDirTimes(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "src")
+	dir, file := filepath.Join(src, "d"), filepath.Join(src, "d", "f")
+	write(t, file, "x")
+	then := time.Unix(1000, 0)
+	// Group and other write bits are what a umask would strip.
+	for p, mode := range map[string]os.FileMode{file: 0o666, dir: 0o777, src: 0o775} {
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, then, then); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := filepath.Join(t.TempDir(), "dst")
+	if err := CopyTree(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	for rel, mode := range map[string]os.FileMode{"d/f": 0o666, "d": 0o777, ".": 0o775} {
+		fi, err := os.Stat(filepath.Join(dst, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != mode || !fi.ModTime().Equal(then) {
+			t.Errorf("%s: mode %o mtime %v, want %o %v", rel, fi.Mode().Perm(), fi.ModTime(), mode, then)
+		}
 	}
 }

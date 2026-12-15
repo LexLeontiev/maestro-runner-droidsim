@@ -37,7 +37,8 @@ On Linux, or across volumes, it falls back to a plain recursive copy.
 
 Snapshots live in `~/.cache/maestro-runner/app-state/<pkg>/<name>/`. Change the root with `--app-state-dir DIR` or
 `MAESTRO_APP_STATE_DIR`. Saving the same name again replaces the snapshot; the old one is kept until the new one is in
-place. An flock on `<root>/<pkg>/.lock` keeps two runners from saving or restoring one app's snapshots at once. Each
+place. An flock on `<root>/<pkg>/.lock` keeps two runners from saving or restoring one app's snapshots at once; a
+runner gives up with an error after waiting 2 minutes for it. Each
 snapshot has a `manifest.json` with the APK's identity (every APK file `pm path` lists, so `base.apk` and any splits:
 total size, newest mtime, SHA-256), the droidsim (apksim pack) version and the time it was created.
 
@@ -45,10 +46,13 @@ total size, newest mtime, SHA-256), the droidsim (apksim pack) version and the t
 
 - Restoring into a different build of the app fails with a clear message (the SHA-256 or size of the APK files
   differs, a split included). Save the state again with the new build. Reinstalling the same build is fine.
-- A restore is all or nothing: it clones every folder into a staging folder next to its target first, then swaps
-  the targets, moving the old folders aside. If any step fails, the old folders are put back and the stages
-  removed, so a failed restore leaves the app's data as it was. Stages a killed run left behind are removed on the
-  next restore.
+- A restore that fails is all or nothing: it clones every folder into a staging folder next to its target first,
+  then swaps the targets, moving the old folders aside. If any step returns an error, the old folders are put back
+  and the stages removed, so the app's data stays as it was.
+- A restore that is killed mid-swap can leave some folders restored, some old and one moved aside. The next
+  `saveAppState` or `restoreAppState` of that app on the same instance puts a moved-aside folder back first (a
+  `launchApp` in between starts without it). Other leftovers are removed once a later restore has staged every
+  folder. A snapshot that a killed save had moved aside is put back the same way.
 - The manifest is checked before anything changes: its app id and name must match, and its folder list must be
   exactly the app's three data folders. A snapshot folder that is a symlink is refused.
 - Bad names (anything but letters, digits, `.`, `_` and `-`) fail before the app is stopped.
@@ -62,8 +66,9 @@ total size, newest mtime, SHA-256), the droidsim (apksim pack) version and the t
   anything outside the app's folders are not.
 - Snapshots are per app and per machine; they are not portable between hosts or droidsim versions.
 - A flow that restores state depends on the flow that saved it. Make it order-safe: the sample flow
-  `e2e/flows/16_appstate_restore.yaml` makes the restore `optional`, and runs the save flow (15) through `runFlow`
-  when the app comes up logged out.
+  `e2e/flows/16_appstate_restore.yaml` first tries an `optional` restore, and runs the save flow (15) through
+  `runFlow` when the app comes up logged out. Then it clears the app's data and checks that a required restore
+  logs it in again.
 - `maestro` itself does not know these commands; keep such flows in a droidsim-only suite or tag them
   `droidsim-only`.
 
@@ -73,7 +78,8 @@ From the e2e flows 15 and 16 (`scripts/e2e.sh --target droidsim`). "Log in
 through the UI" is flow 15 from `launchApp` with `clearState` to the welcome text; the sample app's sign-in includes
 a simulated 1 s server call, as a real login would make one.
 
-Median of 5 runs (droidsim 1.1.17205650, flows 15 and 16 run back to back, all 10 passed):
+Median of 5 runs (droidsim 1.1.17205650, flows 15 and 16 run back to back, all 10 passed). Measured 2026-12-15, before
+the [faster launch waits](droidsim.md#launch-timing), so both paths' launches are slower here than now:
 
 | Path | Median | Runs (s) |
 |------|--------|----------|
@@ -87,9 +93,9 @@ Median of 5 runs (droidsim 1.1.17205650, flows 15 and 16 run back to back, all 1
 Restoring costs about 10 ms, so a restored flow pays only for the launch: it saves the whole login (1.67 s here, 2x
 faster to the logged-in screen). An app whose login spans several screens or a real network call saves more.
 
-Flow 16 as a whole takes about 8.7 s. Most of that is its order-safety check (`runFlow: when: visible: "Login"`):
-a visible condition that is false waits out Maestro's condition budget (about 7 s). The `--settle-mode fast`
-work cuts that wait on droidsim. Drop the check in suites that always run the save flow first.
+Flow 16 as a whole takes much longer than a restore: it first makes sure the snapshot exists (a `when: visible:`
+condition), then clears the app's data to prove the restore. A suite that always runs the save flow first needs
+neither.
 
 ## How to remove it
 

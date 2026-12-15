@@ -15,12 +15,13 @@ name: UI that goes away after a delay (settle mode must wait for it)
       - tapOn: "Mark done"
 - assertVisible: "Done"
 - assertNotVisible: "Saving…"
-# A loop that ends on a condition: the last check (Done stays visible) is the
-# one fast settle mode shortens.
+# "Done" is already there, so this loop must not run its body. Its check (Done
+# stays visible) is the one fast settle mode shortens.
+- evalScript: ${output.runs = 0}
 - repeat:
     times: 3
     while:
       notVisible: "Done"
     commands:
-      - tapOn: "Save"
-- assertVisible: "Saved"
+      - evalScript: ${output.runs = output.runs + 1}
+- assertTrue: ${output.runs == 0}

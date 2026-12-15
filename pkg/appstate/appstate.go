@@ -129,7 +129,8 @@ func (s *Store) Path(appID, name string) string {
 }
 
 // Save snapshots appID's folders under instanceDir as name, replacing an
-// older snapshot of that name. The app must not be running.
+// older snapshot of that name. It first recovers what a killed save or
+// restore moved aside. The app must not be running.
 func (s *Store) Save(instanceDir, appID, name string, apk APK, droidsimVersion string) (*Manifest, error) {
 	if err := checkNames(appID, name); err != nil {
 		return nil, err
@@ -143,6 +144,12 @@ func (s *Store) Save(instanceDir, appID, name string, apk APK, droidsimVersion s
 		return nil, err
 	}
 	defer unlock()
+	if err := tidy(parent); err != nil {
+		return nil, err
+	}
+	if err := recoverFolders(instanceDir, appID); err != nil {
+		return nil, err
+	}
 	tmp, err := os.MkdirTemp(parent, "."+name+".tmp-")
 	if err != nil {
 		return nil, err
@@ -284,6 +291,9 @@ type swap struct {
 // the targets are swapped, and a failure puts the old folders back. It fails,
 // changing nothing, when the snapshot was taken from another build of the app
 // than apk. The app must not be running.
+//
+// A killed restore can leave a folder moved aside (dst.old-<pid>); the next
+// save or restore puts it back before doing anything else.
 func (s *Store) Restore(instanceDir, appID, name string, apk APK) (*Manifest, error) {
 	if err := checkNames(appID, name); err != nil {
 		return nil, err
@@ -297,6 +307,12 @@ func (s *Store) Restore(instanceDir, appID, name string, apk APK) (*Manifest, er
 		return nil, err
 	}
 	defer unlock()
+	if err := tidy(parent); err != nil {
+		return nil, err
+	}
+	if err := recoverFolders(instanceDir, appID); err != nil {
+		return nil, err
+	}
 	m, err := s.Load(appID, name)
 	if err != nil {
 		return nil, err
@@ -319,7 +335,6 @@ func (s *Store) Restore(instanceDir, appID, name string, apk APK) (*Manifest, er
 	for _, f := range m.Folders {
 		rel := filepath.FromSlash(f.Path)
 		dst := filepath.Join(instanceDir, rel)
-		removeLeftovers(dst)
 		w := &swap{dst: dst, old: dst + ".old-" + pid, present: f.Present}
 		swaps = append(swaps, w)
 		if !f.Present {
@@ -340,10 +355,15 @@ func (s *Store) Restore(instanceDir, appID, name string, apk APK) (*Manifest, er
 			return nil, err
 		}
 		w.stage = dst + ".restore-" + pid
+		_ = os.RemoveAll(w.stage) // a killed run with this pid
 		if err := s.Clone(src, w.stage); err != nil {
 			cleanup()
 			return nil, fmt.Errorf("app state: copy into %s: %w", dst, err)
 		}
+	}
+	// Every stage is cloned, so what earlier killed runs left can go.
+	for _, w := range swaps {
+		removeLeftovers(w.dst, w.stage)
 	}
 	// 2. Swap: move each target aside, then the stage in.
 	var done []*swap
@@ -378,24 +398,104 @@ func (s *Store) Restore(instanceDir, appID, name string, apk APK) (*Manifest, er
 		}
 		done = append(done, w)
 	}
-	// 3. Commit: drop the old copies.
+	// 3. Commit: drop the old copies. Each is renamed first, so a run killed
+	// while deleting cannot leave half a folder for recoverFolders to put back.
 	for _, w := range done {
-		if w.hadOld {
-			_ = os.RemoveAll(w.old)
+		if !w.hadOld {
+			continue
 		}
+		trash := w.dst + ".restore-done-" + pid
+		if err := rename(w.old, trash); err != nil {
+			trash = w.old
+		}
+		_ = os.RemoveAll(trash)
 	}
 	return m, nil
 }
 
-// removeLeftovers removes the stage and old copies of dst a killed restore
-// left behind. The droidsim instance is claimed by one runner at a time.
-func removeLeftovers(dst string) {
+// recoverFolders puts back the app folders a killed restore moved aside:
+// with a folder missing, its .old-* copy is the only data left.
+func recoverFolders(instanceDir, appID string) error {
+	for _, rel := range AppFolders(appID) {
+		dst := filepath.Join(instanceDir, rel)
+		if _, err := os.Lstat(dst); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		matches, err := filepath.Glob(globEscape(dst) + ".old-*")
+		if err != nil {
+			return err
+		}
+		var newest string
+		var at time.Time
+		for _, p := range matches {
+			fi, err := os.Lstat(p)
+			if err != nil {
+				return err
+			}
+			if newest == "" || fi.ModTime().After(at) {
+				newest, at = p, fi.ModTime()
+			}
+		}
+		if newest == "" {
+			continue
+		}
+		if err := rename(newest, dst); err != nil {
+			return fmt.Errorf("app state: recover %s: %w", dst, err)
+		}
+	}
+	return nil
+}
+
+// removeLeftovers removes the stage and old copies of dst that killed
+// restores left behind, keeping the current stage. The droidsim instance is
+// claimed by one runner at a time.
+func removeLeftovers(dst, stage string) {
 	for _, pat := range []string{".restore-*", ".old-*"} {
 		matches, _ := filepath.Glob(globEscape(dst) + pat)
 		for _, p := range matches {
-			_ = os.RemoveAll(p)
+			if p != stage {
+				_ = os.RemoveAll(p)
+			}
 		}
 	}
+}
+
+// reScratch matches Save's scratch directories: .<name>.tmp-<random> and
+// .<name>.old-<pid>.
+var reScratch = regexp.MustCompile(`^\.(.+)\.(tmp|old)-(\d+)$`)
+
+// tidy clears up after killed saves in one app's snapshot directory. A
+// snapshot moved aside and never replaced is put back; stages and the old
+// copies of dead runners are removed. The caller holds the lock, so no save
+// is in progress.
+func tidy(parent string) error {
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		m := reScratch.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		p := filepath.Join(parent, e.Name())
+		if m[2] == "old" {
+			final := filepath.Join(parent, m[1])
+			if _, err := os.Lstat(final); errors.Is(err, os.ErrNotExist) {
+				if err := rename(p, final); err != nil {
+					return fmt.Errorf("app state: recover %s: %w", final, err)
+				}
+				continue
+			}
+			if pid, err := strconv.Atoi(m[3]); err != nil || (pid != os.Getpid() && pidAlive(pid)) {
+				continue
+			}
+		}
+		_ = os.RemoveAll(p)
+	}
+	return nil
 }
 
 func globEscape(p string) string {

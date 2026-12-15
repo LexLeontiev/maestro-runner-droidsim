@@ -14,5 +14,6 @@ tags: [smoke]
 - assertVisible: "Count: 2"
 - tapOn: "Reset counter"
 - assertVisible: "Count: 0"
-# Relative to this flow's directory: lands in the gitignored e2e/out/.
-- takeScreenshot: ../out/screenshots/basics_screen
+# A plain name, which Maestro accepts too. Saved in the report, and next to the
+# flow (gitignored by e2e/flows/.gitignore).
+- takeScreenshot: basics_screen
