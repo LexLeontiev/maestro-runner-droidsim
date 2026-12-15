@@ -281,10 +281,7 @@ func buildDeviceRunConfig(c *cli.Context) (*RunConfig, error) {
 	if settle == "" {
 		settle = os.Getenv("MAESTRO_SETTLE_MODE")
 	}
-	settleMode, err := core.ParseSettleMode(settle)
-	if err != nil {
-		return nil, err
-	}
+	settleMode := deviceSettleMode(settle)
 
 	return &RunConfig{
 		SettleMode:         settleMode,
@@ -312,4 +309,17 @@ func buildDeviceRunConfig(c *cli.Context) (*RunConfig, error) {
 		NoFlutterFallback:  getBool("no-flutter-fallback"),
 		AndroidTCPForward:  getBool("android-tcp-forward"),
 	}, nil
+}
+
+// deviceSettleMode parses the settle mode for a device command. A bad value
+// (usually a stale MAESTRO_SETTLE_MODE) only warns and falls back to auto:
+// device commands barely use it, so it must not make every one of them fail.
+func deviceSettleMode(s string) core.SettleMode {
+	m, err := core.ParseSettleMode(s)
+	if err != nil {
+		logger.Warn("%v; using auto", err)
+		fmt.Fprintf(os.Stderr, "Warning: %v; using auto\n", err)
+		return core.SettleAuto
+	}
+	return m
 }

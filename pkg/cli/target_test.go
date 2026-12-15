@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
+	"github.com/devicelab-dev/maestro-runner/pkg/device"
 	"github.com/devicelab-dev/maestro-runner/pkg/driver/mock"
 	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
 	"github.com/devicelab-dev/maestro-runner/pkg/executor"
@@ -186,13 +188,74 @@ func TestResolveAndroidTarget_StartDroidsimReusesConnected(t *testing.T) {
 		t.Errorf("started %v, devices %v", f.started, cfg.Devices)
 	}
 
-	// auto + --start-droidsim with a droidsim connected: upstream selection.
+	// auto + --start-droidsim with a droidsim connected reuses it too.
 	cfg = &RunConfig{AndroidTarget: AndroidTargetAuto, StartDroidsim: true}
 	if err := resolveAndroidTarget(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.started) != 0 || len(cfg.Devices) != 0 {
+	if len(f.started) != 0 || strings.Join(cfg.Devices, ",") != "127.0.0.1:5590" {
 		t.Errorf("auto: started %v, devices %v", f.started, cfg.Devices)
+	}
+}
+
+// pixel is the shared USB phone: --start-droidsim must never pick it unless
+// it is listed in --device.
+const pixel = "99231FFAZ004RJ"
+
+func TestResolveAndroidTarget_StartDroidsimNeverPicksPhone(t *testing.T) {
+	cases := []struct {
+		name        string
+		ready       []string
+		droidsims   []string
+		parallel    int
+		wantStarted int
+		want        string
+	}{
+		{"droidsim connected, phone listed first", []string{pixel, "127.0.0.1:5590"}, []string{"127.0.0.1:5590"}, 0, 0, "127.0.0.1:5590"},
+		{"only the phone", []string{pixel}, nil, 0, 1, "127.0.0.1:5584"},
+		{"phone and emulator, parallel 2", []string{pixel, "emulator-5554"}, nil, 2, 2, "127.0.0.1:5584,127.0.0.1:5586"},
+		{"one droidsim, parallel 2", []string{pixel, "127.0.0.1:5590"}, []string{"127.0.0.1:5590"}, 2, 1, "127.0.0.1:5584,127.0.0.1:5590"},
+		{"nothing connected", nil, nil, 0, 1, "127.0.0.1:5584"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &targetFakes{available: true, ready: c.ready, droidsims: map[string]bool{}, busyPorts: map[int]bool{5590: true}}
+			for _, d := range c.droidsims {
+				f.droidsims[d] = true
+			}
+			f.install(t)
+			cfg := &RunConfig{AndroidTarget: AndroidTargetAuto, StartDroidsim: true, Parallel: c.parallel}
+			if err := resolveAndroidTarget(cfg); err != nil {
+				t.Fatal(err)
+			}
+			got := append([]string(nil), cfg.Devices...)
+			sort.Strings(got)
+			if len(f.started) != c.wantStarted || strings.Join(got, ",") != c.want {
+				t.Errorf("started %v, devices %v; want %d started, devices %s", f.started, cfg.Devices, c.wantStarted, c.want)
+			}
+			for _, d := range cfg.Devices {
+				if d == pixel {
+					t.Errorf("phone picked: %v", cfg.Devices)
+				}
+			}
+			if androidTargetFilter == nil || androidTargetFilter(pixel) || androidTargetFilter("emulator-5554") {
+				t.Error("auto-detection filter must accept droidsim only")
+			}
+			stopStartedDroidsims()
+		})
+	}
+}
+
+func TestResolveAndroidTarget_StartDroidsimWithDeviceList(t *testing.T) {
+	f := &targetFakes{available: true, ready: []string{pixel}}
+	f.install(t)
+	// Listed explicitly, the phone joins; nothing is started for it.
+	cfg := &RunConfig{AndroidTarget: AndroidTargetAuto, StartDroidsim: true, Devices: []string{pixel}}
+	if err := resolveAndroidTarget(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.started) != 0 || strings.Join(cfg.Devices, ",") != pixel {
+		t.Errorf("started %v, devices %v", f.started, cfg.Devices)
 	}
 }
 
@@ -207,15 +270,58 @@ func TestResolveAndroidTarget_AutoStartDroidsimWhenNoneConnected(t *testing.T) {
 		t.Errorf("started %v, devices %v", f.started, cfg.Devices)
 	}
 
-	// emulator target never starts droidsim
+	// --start-droidsim with the emulator target is a flag conflict.
 	f2 := &targetFakes{available: true, ready: []string{"emulator-5554"}}
 	f2.install(t)
 	cfg = &RunConfig{AndroidTarget: AndroidTargetEmulator, StartDroidsim: true}
-	if err := resolveAndroidTarget(cfg); err != nil {
-		t.Fatal(err)
+	err := resolveAndroidTarget(cfg)
+	if err == nil || !strings.Contains(err.Error(), "conflicts") || len(f2.started) != 0 {
+		t.Errorf("emulator: err %v, started %v", err, f2.started)
 	}
-	if len(f2.started) != 0 || strings.Join(cfg.Devices, ",") != "emulator-5554" {
-		t.Errorf("emulator: started %v, devices %v", f2.started, cfg.Devices)
+}
+
+func TestReadyAndroidSerials(t *testing.T) {
+	f := &targetFakes{droidsims: map[string]bool{"127.0.0.1:5584": true, "127.0.0.1:5586": true}}
+	f.install(t)
+	oldSock, oldHeld := androidSocketInUseFn, droidsimSerialHeldFn
+	t.Cleanup(func() { androidSocketInUseFn, droidsimSerialHeldFn = oldSock, oldHeld })
+	androidSocketInUseFn = func(p string) bool { return p == "/tmp/uia2-emulator-5556.sock" }
+	droidsimSerialHeldFn = func(s string) bool { return s == "127.0.0.1:5586" }
+
+	out := "List of devices attached\n" +
+		pixel + "\tdevice\n" +
+		"emulator-5554\tdevice\n" +
+		"emulator-5556\tdevice\n" +
+		"emulator-5558\toffline\n" +
+		"127.0.0.1:5584\tdevice\n" +
+		"127.0.0.1:5586\tdevice\n"
+	got := strings.Join(readyAndroidSerials(out), ",")
+	if want := pixel + ",emulator-5554,127.0.0.1:5584"; got != want {
+		t.Errorf("ready = %s, want %s", got, want)
+	}
+}
+
+func TestCountAutoStartDevices(t *testing.T) {
+	f := &targetFakes{droidsims: map[string]bool{"127.0.0.1:5584": true}}
+	f.install(t)
+	onlyDroidsim := []device.ConnectedDevice{{Serial: "127.0.0.1:5584", State: "device"}}
+	mixed := append(onlyDroidsim, device.ConnectedDevice{Serial: pixel, State: "device"})
+	cases := []struct {
+		devs   []device.ConnectedDevice
+		target string
+		want   int
+	}{
+		{onlyDroidsim, "", 1},
+		{onlyDroidsim, "auto", 1},
+		{onlyDroidsim, "droidsim", 1},
+		{onlyDroidsim, "emulator", 0},
+		{mixed, "emulator", 1},
+		{nil, "emulator", 0},
+	}
+	for _, c := range cases {
+		if got := countAutoStartDevices(c.devs, c.target); got != c.want {
+			t.Errorf("countAutoStartDevices(%v, %q) = %d, want %d", c.devs, c.target, got, c.want)
+		}
 	}
 }
 

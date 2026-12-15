@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/devicelab-dev/maestro-runner/pkg/core"
 )
 
 func TestResolveDroidsimDriver(t *testing.T) {
@@ -40,7 +43,16 @@ func TestClaimDroidsimInstance(t *testing.T) {
 	if err := claimInstance("127.0.0.1:5586", "inst"); err != nil {
 		t.Errorf("re-claim by the same process: %v", err)
 	}
+	// The first release leaves the second claim's lock in place.
 	releaseDroidsimInstance("inst")
+	if _, err := lockInstanceFile(droidsimOwnerFile("inst")); !errors.Is(err, errInstanceLocked) {
+		t.Errorf("lock after one of two releases: %v, want held", err)
+	}
+	if droidsimInstanceHeld("inst") {
+		t.Error("own claim reported as held by another process")
+	}
+	releaseDroidsimInstance("inst")
+	releaseDroidsimInstance("inst") // extra release is a no-op
 
 	// Another holder of the flock (a separate open file description, as
 	// another process would have) blocks the claim until it lets go.
@@ -51,9 +63,32 @@ func TestClaimDroidsimInstance(t *testing.T) {
 	if err := claimInstance("127.0.0.1:5586", "inst"); err == nil || !strings.Contains(err.Error(), "already in use") {
 		t.Errorf("claim of a held instance: %v", err)
 	}
+	if !droidsimInstanceHeld("inst") {
+		t.Error("instance held by another holder reported free")
+	}
 	_ = other.Close() // as when the other runner exits or dies
+	if droidsimInstanceHeld("inst") {
+		t.Error("released instance reported held")
+	}
+	if droidsimInstanceHeld("never-claimed") {
+		t.Error("never-claimed instance reported held")
+	}
 	if err := claimInstance("127.0.0.1:5586", "inst"); err != nil {
 		t.Errorf("claim after the holder went away: %v", err)
 	}
 	releaseDroidsimInstance("inst")
+}
+
+func TestDeviceSettleMode(t *testing.T) {
+	cases := map[string]core.SettleMode{
+		"":        core.SettleAuto,
+		"fast":    core.SettleFast,
+		"Maestro": core.SettleMaestro,
+		"bogus":   core.SettleAuto,
+	}
+	for in, want := range cases {
+		if got := deviceSettleMode(in); got != want {
+			t.Errorf("deviceSettleMode(%q) = %q, want %q", in, got, want)
+		}
+	}
 }

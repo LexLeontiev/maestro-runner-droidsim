@@ -400,7 +400,7 @@ func handleEmulatorStartup(cfg *RunConfig, mgr *emulator.Manager) error {
 	if cfg.AutoStartEmulator && cfg.Parallel <= 0 {
 		// Check if we already have devices
 		devices, _ := device.ListDevices()
-		if len(devices) > 0 {
+		if countAutoStartDevices(devices, cfg.AndroidTarget) > 0 {
 			logger.Info("Devices already available, skipping auto-start")
 			return nil
 		}

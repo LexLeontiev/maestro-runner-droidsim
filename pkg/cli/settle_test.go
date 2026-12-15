@@ -9,7 +9,8 @@ import (
 )
 
 // Device commands (hierarchy, screenshot) build their RunConfig without the
-// test command's flags: SettleMode comes from MAESTRO_SETTLE_MODE, else auto.
+// test command's flags: SettleMode comes from MAESTRO_SETTLE_MODE, else auto
+// (a bad value warns and also means auto).
 func TestBuildDeviceRunConfigSettleMode(t *testing.T) {
 	tests := []struct {
 		env     string
@@ -19,7 +20,7 @@ func TestBuildDeviceRunConfigSettleMode(t *testing.T) {
 		{"", core.SettleAuto, false},
 		{"maestro", core.SettleMaestro, false},
 		{"fast", core.SettleFast, false},
-		{"sometimes", "", true},
+		{"sometimes", core.SettleAuto, false}, // warns, falls back to auto
 	}
 	for _, tt := range tests {
 		t.Setenv("MAESTRO_SETTLE_MODE", tt.env)

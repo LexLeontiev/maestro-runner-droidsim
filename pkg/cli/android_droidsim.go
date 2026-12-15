@@ -69,11 +69,16 @@ func droidsimOwnerFile(instance string) string {
 var errInstanceLocked = errors.New("droidsim instance locked by another process")
 
 // droidsimClaims holds the open, flocked lock file per claimed instance for
-// the life of the run.
+// the life of the run, with how many claims of this process share it.
 var (
 	droidsimClaimsMu sync.Mutex
-	droidsimClaims   = map[string]*os.File{}
+	droidsimClaims   = map[string]*droidsimClaim{}
 )
+
+type droidsimClaim struct {
+	f    *os.File
+	refs int
+}
 
 // claimDroidsimInstance marks dev's instance as ours, failing when another
 // live maestro-runner drives it: two runners on one instance would
@@ -88,10 +93,14 @@ func claimDroidsimInstance(dev *device.AndroidDevice) (func(), error) {
 	return func() { releaseDroidsimInstance(instance) }, nil
 }
 
+// claimInstance takes the instance lock, or adds a reference to the claim
+// this process already holds; each claim needs its own release, and the lock
+// goes only with the last one.
 func claimInstance(serial, instance string) error {
 	droidsimClaimsMu.Lock()
 	defer droidsimClaimsMu.Unlock()
-	if _, ok := droidsimClaims[instance]; ok {
+	if c, ok := droidsimClaims[instance]; ok {
+		c.refs++
 		return nil
 	}
 	path := droidsimOwnerFile(instance)
@@ -108,20 +117,50 @@ func claimInstance(serial, instance string) error {
 	if err != nil {
 		return err
 	}
-	droidsimClaims[instance] = f
+	droidsimClaims[instance] = &droidsimClaim{f: f, refs: 1}
 	return nil
 }
 
-// releaseDroidsimInstance drops our claim on instance, if any.
+// releaseDroidsimInstance drops one of our claims on instance, if any, and
+// the lock with the last one.
 func releaseDroidsimInstance(instance string) {
 	droidsimClaimsMu.Lock()
 	defer droidsimClaimsMu.Unlock()
-	if f, ok := droidsimClaims[instance]; ok {
-		delete(droidsimClaims, instance)
-		if f != nil {
-			_ = f.Close()
-		}
+	c, ok := droidsimClaims[instance]
+	if !ok {
+		return
 	}
+	if c.refs--; c.refs > 0 {
+		return
+	}
+	delete(droidsimClaims, instance)
+	if c.f != nil {
+		_ = c.f.Close()
+	}
+}
+
+// droidsimInstanceHeld reports whether another process holds instance's
+// lock. It probes without waiting and lets go at once. An instance this
+// process claimed is not held by another.
+func droidsimInstanceHeld(instance string) bool {
+	droidsimClaimsMu.Lock()
+	_, ours := droidsimClaims[instance]
+	droidsimClaimsMu.Unlock()
+	if ours {
+		return false
+	}
+	path := droidsimOwnerFile(instance)
+	if _, err := os.Stat(path); err != nil {
+		return false // never claimed
+	}
+	f, err := lockInstanceFile(path)
+	if err != nil {
+		return errors.Is(err, errInstanceLocked)
+	}
+	if f != nil {
+		_ = f.Close()
+	}
+	return false
 }
 
 // stopDroidsimApp stops the app running on dev, if any, before an install:

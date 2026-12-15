@@ -27,14 +27,13 @@ esac
 export ADB_MDNS=0 ADB_MDNS_OPENSCREEN=0
 APP_DIR="$ROOT/testapps/android"
 APK="$APP_DIR/app/build/outputs/apk/debug/app-debug.apk"
-PKG="dev.maestrorunner.sample"
 
-if [ ! -f "$APK" ]; then
-  [ -n "${JAVA_HOME:-}" ] || JAVA_HOME="$(/usr/libexec/java_home -v 21)"
-  export JAVA_HOME
-  export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-  (cd "$APP_DIR" && ./gradlew :app:assembleDebug)
-fi
+# Always build: Gradle is incremental, so an up-to-date APK costs seconds and a
+# stale one never ships.
+[ -n "${JAVA_HOME:-}" ] || JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+export JAVA_HOME
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+(cd "$APP_DIR" && ./gradlew -q :app:assembleDebug)
 
 (cd "$ROOT" && go build -o ./maestro-runner .)
 
@@ -71,20 +70,20 @@ if [ "$SELF_START" = 0 ]; then
   adb -s "$DEVICE" install -r "$APK"
 fi
 
-TARGET_ARGS=""
-if [ "${E2E_NO_TARGET_FLAG:-0}" != 1 ]; then
-  TARGET_ARGS="--android-target $TARGET"
-fi
-
-# Reports and screenshots go under the gitignored e2e/out/ (DRIVER_ARGS: e.g.
-# E2E_DRIVER=uiautomator2 to run the emulator with another driver).
-DRIVER_ARGS=""
-if [ -n "${E2E_DRIVER:-}" ]; then
-  DRIVER_ARGS="--driver $E2E_DRIVER"
-fi
-DEVICE_ARGS="--device $DEVICE"
+# Arguments as one array so paths with spaces survive (Bash 3: expand with
+# ${ARGS[@]+"${ARGS[@]}"} under set -u).
+ARGS=()
 if [ "$SELF_START" = 1 ]; then
-  DEVICE_ARGS="--start-droidsim --app-file $APK"
+  ARGS+=(--start-droidsim --app-file "$APK")
+else
+  ARGS+=(--device "$DEVICE")
 fi
-# shellcheck disable=SC2086
-"$ROOT/maestro-runner" $DEVICE_ARGS $TARGET_ARGS $DRIVER_ARGS test --output "$ROOT/e2e/out/reports" "$ROOT/e2e/flows/"
+if [ "${E2E_NO_TARGET_FLAG:-0}" != 1 ]; then
+  ARGS+=(--android-target "$TARGET")
+fi
+# Reports and screenshots go under the gitignored e2e/out/ (E2E_DRIVER: e.g.
+# uiautomator2 to run the emulator with another driver).
+if [ -n "${E2E_DRIVER:-}" ]; then
+  ARGS+=(--driver "$E2E_DRIVER")
+fi
+"$ROOT/maestro-runner" ${ARGS[@]+"${ARGS[@]}"} test --output "$ROOT/e2e/out/reports" "$ROOT/e2e/flows/"

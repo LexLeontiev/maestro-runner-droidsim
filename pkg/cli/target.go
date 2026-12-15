@@ -8,13 +8,15 @@ import (
 	"sync"
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
+	"github.com/devicelab-dev/maestro-runner/pkg/device"
 	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
 	"github.com/devicelab-dev/maestro-runner/pkg/executor"
 	"github.com/devicelab-dev/maestro-runner/pkg/logger"
 )
 
 // Run targeting: --android-target picks droidsim or emulator devices,
-// --start-droidsim starts droidsim instances when none is connected, and the
+// --start-droidsim runs on droidsim only (implies --android-target droidsim),
+// starting instances when too few free ones are connected, and the
 // flow tags emulator-only / droidsim-only (plus --emulator-tags) keep a flow
 // off devices that cannot run it (see executor.FlowEligible).
 
@@ -90,6 +92,23 @@ func serialMatchesTarget(serial, target string) bool {
 	return true
 }
 
+// countAutoStartDevices counts the connected devices that spare
+// --auto-start-emulator a start. With --android-target emulator a droidsim
+// does not count: the run could not use it.
+func countAutoStartDevices(devices []device.ConnectedDevice, androidTarget string) int {
+	target, err := parseAndroidTarget(androidTarget)
+	if err != nil || target != AndroidTargetEmulator {
+		return len(devices)
+	}
+	n := 0
+	for _, d := range devices {
+		if !isDroidsimSerialFn(d.Serial) {
+			n++
+		}
+	}
+	return n
+}
+
 // androidTargetFilter, when set, limits Android auto-detection
 // (autoDetectAndroidDevices) to serials it accepts.
 var androidTargetFilter func(serial string) bool
@@ -123,19 +142,41 @@ func listReadyAndroidSerials() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to list Android devices: %w", err)
 	}
+	return readyAndroidSerials(string(out)), nil
+}
+
+// readyAndroidSerials parses `adb devices` output into the serials in state
+// "device" that are free. A droidsim is busy while another process holds its
+// instance lock (droidsim never makes the uiautomator2 socket); any other
+// device while its uiautomator2 socket has a live owner.
+func readyAndroidSerials(adbDevices string) []string {
 	var serials []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(adbDevices, "\n") {
 		parts := strings.Fields(line)
 		if len(parts) < 2 || parts[1] != "device" || strings.HasPrefix(line, "List of") {
 			continue
 		}
-		if isSocketInUse(fmt.Sprintf("/tmp/uia2-%s.sock", parts[0])) {
+		serial := parts[0]
+		if isDroidsimSerialFn(serial) {
+			if droidsimSerialHeldFn(serial) {
+				logger.Info("droidsim %s is in use by another maestro-runner: skipped", serial)
+				continue
+			}
+		} else if androidSocketInUseFn(fmt.Sprintf("/tmp/uia2-%s.sock", serial)) {
 			continue
 		}
-		serials = append(serials, parts[0])
+		serials = append(serials, serial)
 	}
-	return serials, nil
+	return serials
 }
+
+// Busy probes for readyAndroidSerials; tests replace them.
+var (
+	androidSocketInUseFn = isSocketInUse
+	droidsimSerialHeldFn = func(serial string) bool {
+		return droidsimInstanceHeld(droidsim.InstanceFor(adbSerialShell(serial), serial))
+	}
+)
 
 // Hooks for starting droidsim; tests replace them.
 var (
@@ -260,6 +301,9 @@ func resolveAndroidTarget(cfg *RunConfig) error {
 		}
 		return nil
 	}
+	if cfg.StartDroidsim && target == AndroidTargetEmulator {
+		return fmt.Errorf("--start-droidsim conflicts with --android-target emulator: drop one of them")
+	}
 
 	// Explicit --device list: keep the devices of the target.
 	if len(cfg.Devices) > 0 {
@@ -284,8 +328,13 @@ func resolveAndroidTarget(cfg *RunConfig) error {
 		return nil
 	}
 
-	if target == AndroidTargetAuto && !cfg.StartDroidsim {
-		return nil
+	if target == AndroidTargetAuto {
+		if !cfg.StartDroidsim {
+			return nil
+		}
+		// --start-droidsim implies the droidsim target: the pool is droidsim
+		// instances only. Phones and emulators join only through --device.
+		target = AndroidTargetDroidsim
 	}
 
 	ready, err := listReadyAndroidSerialsFn()
@@ -306,18 +355,8 @@ func resolveAndroidTarget(cfg *RunConfig) error {
 		want = 1
 	}
 	var started []string
-	if cfg.StartDroidsim && target != AndroidTargetEmulator {
-		need := 0
-		switch {
-		case target == AndroidTargetDroidsim:
-			need = want - len(ds)
-		case len(ds) == 0: // auto: start droidsim only when none is connected
-			need = want - len(other)
-			if need < 1 {
-				need = 1
-			}
-		}
-		if started, err = startDroidsims(need); err != nil {
+	if cfg.StartDroidsim && target == AndroidTargetDroidsim {
+		if started, err = startDroidsims(want - len(ds)); err != nil {
 			return err
 		}
 	}
@@ -330,11 +369,6 @@ func resolveAndroidTarget(cfg *RunConfig) error {
 	case AndroidTargetEmulator:
 		candidates = other
 		androidTargetFilter = func(s string) bool { return !isDroidsimSerialFn(s) }
-	default: // auto with --start-droidsim
-		if len(started) == 0 {
-			return nil // a droidsim is already connected: nothing to do
-		}
-		candidates = append(append(append(candidates, started...), ds...), other...)
 	}
 
 	if cfg.Parallel > 0 {
