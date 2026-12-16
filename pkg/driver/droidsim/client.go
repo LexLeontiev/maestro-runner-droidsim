@@ -633,8 +633,14 @@ func (c *Client) DragAndDrop(fromX, fromY, toX, toY, holdMs, moveMs int) error {
 // ---------------------------------------------------------------------------
 // Navigation and keys
 
-// Back presses BACK.
-func (c *Client) Back() error { return c.cmd("input key BACK") }
+// Back presses BACK and waits for the screen to settle (awaitSettledAfter).
+func (c *Client) Back() error {
+	if err := c.cmd("input key BACK"); err != nil {
+		return err
+	}
+	c.awaitSettledAfter("BACK")
+	return nil
+}
 
 // HideKeyboard is a no-op: droidsim shows no soft keyboard (text comes from
 // the host IME).
