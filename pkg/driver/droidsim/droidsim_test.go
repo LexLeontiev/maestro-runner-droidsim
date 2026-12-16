@@ -541,3 +541,76 @@ func TestFingerPathStaysInArea(t *testing.T) {
 		t.Error("unknown direction accepted")
 	}
 }
+
+// sheetDump is an activity under a bottom sheet with one text field.
+func sheetDump(sheetFocus, fieldFocus bool) []byte {
+	return []byte(fmt.Sprintf(`{"display":{"width":1080,"height":2400},"windows":[
+{"name":"main","title":"a.b/a.b.Main","hasWindowFocus":false,"drawsFinished":1,
+ "root":{"class":"android.widget.FrameLayout","bounds":[0,0,1080,2400],"focused":true}},
+{"name":"sheet","title":"a.b/a.b.Main","hasWindowFocus":%t,"drawsFinished":1,
+ "root":{"class":"android.widget.FrameLayout","bounds":[0,1600,1080,2400],"children":[
+  {"class":"android.widget.EditText","resourceId":"edit_text","bounds":[0,1700,1080,1800],"focused":%t}]}}]}`,
+		sheetFocus, fieldFocus))
+}
+
+// A tap that opens a bottom sheet returns before the sheet and its field have
+// focus; typing into the focused element waits for the field and types there
+// without tapping anything.
+func TestActiveElementWaitsForFocusedTextField(t *testing.T) {
+	c, f, _ := newTestClient(t)
+	c.InputFocusTimeout = 2 * time.Second
+	f.mu.Lock()
+	f.dump = sheetDump(false, false)
+	f.mu.Unlock()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		f.mu.Lock()
+		f.dump = sheetDump(true, false)
+		f.mu.Unlock()
+		time.Sleep(100 * time.Millisecond)
+		f.mu.Lock()
+		f.dump = sheetDump(true, true)
+		f.mu.Unlock()
+	}()
+
+	el, err := c.ActiveElement()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := el.Rect(); r != (uiautomator2.ElementRect{X: 0, Y: 1700, Width: 1080, Height: 100}) {
+		t.Fatalf("active element at %+v, want the text field", r)
+	}
+	if err := el.SendKeys("hi"); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range f.sent() {
+		if strings.HasPrefix(line, "input tap") {
+			t.Errorf("tapped before typing: %q", line)
+		}
+	}
+	if sent := f.sent(); sent[len(sent)-1] != `input text "hi"` {
+		t.Errorf("last command = %q", sent[len(sent)-1])
+	}
+}
+
+// Without a text field, the focused element is returned after the timeout.
+func TestActiveElementWithoutTextField(t *testing.T) {
+	c, f, _ := newTestClient(t)
+	c.InputFocusTimeout = 100 * time.Millisecond
+	f.mu.Lock()
+	f.dump = []byte(`{"display":{"width":1080,"height":2400},"windows":[
+{"name":"main","title":"a.b/a.b.Main","hasWindowFocus":true,"drawsFinished":1,
+ "root":{"class":"android.widget.FrameLayout","bounds":[0,0,1080,2400],"focused":true}}]}`)
+	f.mu.Unlock()
+	start := time.Now()
+	el, err := c.ActiveElement()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) < c.InputFocusTimeout {
+		t.Error("returned before the timeout")
+	}
+	if r, _ := el.Rect(); r.Height != 2400 {
+		t.Errorf("active element at %+v, want the focused root", r)
+	}
+}

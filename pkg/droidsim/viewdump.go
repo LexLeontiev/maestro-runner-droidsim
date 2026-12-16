@@ -3,6 +3,7 @@ package droidsim
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // ViewDump is the parsed `dump-views` reply: the display and every window of
@@ -109,6 +110,26 @@ func (d *ViewDump) FocusedNode() *Node {
 		}
 	}
 	return nil
+}
+
+// InputFocus returns the deepest focused node of the window that has input
+// focus, the one the IME types into, or nil while no window has it.
+func (d *ViewDump) InputFocus() *Node {
+	if d == nil {
+		return nil
+	}
+	for i := len(d.Windows) - 1; i >= 0; i-- {
+		if d.Windows[i].HasWindowFocus {
+			return deepestFocused(d.Windows[i].Root)
+		}
+	}
+	return nil
+}
+
+// IsEditor reports whether the node is a text field: an EditText or a
+// subclass of it. droidsim reports Compose text fields as EditText too.
+func (n *Node) IsEditor() bool {
+	return n != nil && strings.HasSuffix(n.Class, "EditText")
 }
 
 func deepestFocused(n *Node) *Node {

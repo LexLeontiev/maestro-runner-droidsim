@@ -486,3 +486,30 @@ func TestRunningPackagesFromRealWindowsReply(t *testing.T) {
 		t.Error("another package must not count as running")
 	}
 }
+
+func TestInputFocus(t *testing.T) {
+	field := &droidsim.Node{Class: "androidx.appcompat.widget.AppCompatEditText", Focused: true}
+	focusedRoot := &droidsim.Node{Class: "android.widget.FrameLayout", Focused: true}
+	for _, tc := range []struct {
+		name    string
+		windows []droidsim.Window
+		editor  bool
+	}{
+		{"no window has focus", []droidsim.Window{{Root: &droidsim.Node{Children: []*droidsim.Node{field}}}}, false},
+		{"field in the focused window", []droidsim.Window{
+			{HasWindowFocus: false, Root: focusedRoot},
+			{HasWindowFocus: true, Root: &droidsim.Node{Children: []*droidsim.Node{field}}},
+		}, true},
+		{"field in a window without focus", []droidsim.Window{
+			{HasWindowFocus: true, Root: focusedRoot},
+			{HasWindowFocus: false, Root: &droidsim.Node{Children: []*droidsim.Node{field}}},
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &droidsim.ViewDump{Windows: tc.windows}
+			if got := d.InputFocus().IsEditor(); got != tc.editor {
+				t.Errorf("InputFocus().IsEditor() = %v, want %v", got, tc.editor)
+			}
+		})
+	}
+}

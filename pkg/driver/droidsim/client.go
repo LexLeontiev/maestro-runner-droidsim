@@ -31,6 +31,11 @@ const (
 	DefaultMinInterval = 50 * time.Millisecond
 	// DefaultLaunchTimeout bounds launchApp's wait for the app's window.
 	DefaultLaunchTimeout = 20 * time.Second
+	// DefaultInputFocusTimeout bounds how long typing into the focused element
+	// waits for a text field to take input focus.
+	DefaultInputFocusTimeout = 3 * time.Second
+
+	inputFocusPoll = 30 * time.Millisecond
 )
 
 // Client implements uia2driver.UIA2Client over a droidsim control socket.
@@ -38,9 +43,10 @@ type Client struct {
 	sock  *droidsim.Client
 	shell droidsim.Shell // the device's raw adb shell (not the Shell shim)
 
-	CacheTTL      time.Duration
-	MinInterval   time.Duration
-	LaunchTimeout time.Duration
+	CacheTTL          time.Duration
+	MinInterval       time.Duration
+	LaunchTimeout     time.Duration
+	InputFocusTimeout time.Duration
 
 	fetchMu   sync.Mutex // one dump in flight; never held with mu while waiting
 	mu        sync.Mutex
@@ -74,14 +80,15 @@ var _ uia2driver.UIA2Client = (*Client)(nil)
 // shell commands on the device (am start, pm path).
 func NewClient(sock *droidsim.Client, shell droidsim.Shell) *Client {
 	return &Client{
-		sock:          sock,
-		shell:         shell,
-		CacheTTL:      DefaultCacheTTL,
-		MinInterval:   DefaultMinInterval,
-		LaunchTimeout: DefaultLaunchTimeout,
-		selectors:     map[string]*uiSelector{},
-		elements:      map[string]uiautomator2.ElementRect{},
-		launchers:     map[string]string{},
+		sock:              sock,
+		shell:             shell,
+		CacheTTL:          DefaultCacheTTL,
+		MinInterval:       DefaultMinInterval,
+		LaunchTimeout:     DefaultLaunchTimeout,
+		InputFocusTimeout: DefaultInputFocusTimeout,
+		selectors:         map[string]*uiSelector{},
+		elements:          map[string]uiautomator2.ElementRect{},
+		launchers:         map[string]string{},
 	}
 }
 
@@ -238,10 +245,10 @@ func (c *Client) selectorFor(strategy, selector string) (*uiSelector, error) {
 }
 
 // ActiveElement returns the focused element: the deepest focused node of the
-// topmost window that has one.
+// topmost window that has one. It first waits for a text field to take input
+// focus (awaitInputFocus).
 func (c *Client) ActiveElement() (*uiautomator2.Element, error) {
-	c.Invalidate()
-	s, err := c.snapshotFor("active")
+	s, err := c.awaitInputFocus()
 	if err != nil {
 		return nil, err
 	}
@@ -262,6 +269,24 @@ func (c *Client) ActiveElement() (*uiautomator2.Element, error) {
 		return nil, fmt.Errorf("no active element")
 	}
 	return c.newElement(best), nil
+}
+
+// awaitInputFocus reads the screen until a text field has input focus, for at
+// most InputFocusTimeout, and returns the last snapshot. A tap that opens a
+// dialog or a bottom sheet returns before the new window and its field get
+// focus: text typed then fails with "no focused window", or goes to the
+// window under it and is lost. When no text field takes focus in time, the
+// caller goes on with what has focus, as before.
+func (c *Client) awaitInputFocus() (*snapshot, error) {
+	deadline := time.Now().Add(c.InputFocusTimeout)
+	for {
+		c.Invalidate()
+		s, err := c.snapshotFor("active")
+		if err != nil || s.dump.InputFocus().IsEditor() || !time.Now().Before(deadline) {
+			return s, err
+		}
+		time.Sleep(inputFocusPoll)
+	}
 }
 
 func isAncestor(a, e *uia2driver.ParsedElement) bool {
