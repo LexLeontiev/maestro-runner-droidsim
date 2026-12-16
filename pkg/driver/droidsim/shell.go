@@ -277,8 +277,11 @@ func (s *Shell) input(raw string, f []string) (string, error) {
 	if err := s.client.cmd(line); err != nil {
 		return "", err
 	}
-	if f[1] == "swipe" {
+	switch f[1] {
+	case "swipe":
 		s.client.awaitSettledAfter("a swipe")
+	case "tap":
+		s.client.awaitTreeSettledAfter("a tap")
 	}
 	return "", nil
 }

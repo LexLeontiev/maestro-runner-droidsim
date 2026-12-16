@@ -368,7 +368,7 @@ func (c *Client) focus(r uiautomator2.ElementRect) error {
 		return nil
 	}
 	x, y := center(r)
-	if err := c.Click(x, y); err != nil {
+	if err := c.tap(x, y); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(time.Second)
@@ -477,14 +477,24 @@ func (c *Client) SetImplicitWait(time.Duration) error { return nil }
 // ---------------------------------------------------------------------------
 // Gestures
 
-// Click taps at x, y.
+// Click taps at x, y and waits for the view tree to settle
+// (awaitTreeSettledAfter).
 func (c *Client) Click(x, y int) error {
+	if err := c.tap(x, y); err != nil {
+		return err
+	}
+	c.awaitTreeSettledAfter("a tap")
+	return nil
+}
+
+// tap taps at x, y and returns at once.
+func (c *Client) tap(x, y int) error {
 	return c.cmd(fmt.Sprintf("input tap %d %d", x, y))
 }
 
 // DoubleClick taps twice at x, y.
 func (c *Client) DoubleClick(x, y int) error {
-	if err := c.Click(x, y); err != nil {
+	if err := c.tap(x, y); err != nil {
 		return err
 	}
 	time.Sleep(40 * time.Millisecond)

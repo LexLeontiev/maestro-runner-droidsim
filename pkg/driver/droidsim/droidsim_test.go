@@ -94,6 +94,17 @@ func (f *fakeSim) serve(c net.Conn, ln net.Listener) {
 	}
 }
 
+// lastTap is the last `input tap` command sent: a tap is followed by the
+// reads of its settle wait.
+func lastTap(sent []string) string {
+	for i := len(sent) - 1; i >= 0; i-- {
+		if strings.HasPrefix(sent[i], "input tap") {
+			return sent[i]
+		}
+	}
+	return ""
+}
+
 func (f *fakeSim) sent() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -201,9 +212,8 @@ func TestFindElementOverDump(t *testing.T) {
 	if err := e.Click(); err != nil {
 		t.Fatal(err)
 	}
-	sent := f.sent()
-	if last := sent[len(sent)-1]; last != "input tap 540 368" {
-		t.Errorf("click sent %q", last)
+	if tap := lastTap(f.sent()); tap != "input tap 540 368" {
+		t.Errorf("click sent %q", tap)
 	}
 	if c.snap != nil {
 		t.Error("click kept the cached dump")
@@ -221,9 +231,8 @@ func TestDriverAssertAndTapOnDump(t *testing.T) {
 	if !res.Success {
 		t.Fatalf("tapOn: %s %v", res.Message, res.Error)
 	}
-	sent := f.sent()
-	if last := sent[len(sent)-1]; !strings.HasPrefix(last, "input tap ") {
-		t.Errorf("tap sent %q", last)
+	if tap := lastTap(f.sent()); tap == "" {
+		t.Error("tapOn sent no tap")
 	}
 	start := time.Now()
 	res = drv.Execute(&flow.AssertVisibleStep{Selector: flow.Selector{Text: "Nope"}, BaseStep: flow.BaseStep{TimeoutMs: 300}})
@@ -428,9 +437,8 @@ func TestPartlyOffScreenElementKeepsRealBounds(t *testing.T) {
 	if err := e.Click(); err != nil {
 		t.Fatal(err)
 	}
-	sent := f.sent()
-	if last := sent[len(sent)-1]; last != "input tap 540 2350" {
-		t.Errorf("click sent %q, want the centre of the on-screen part", last)
+	if tap := lastTap(f.sent()); tap != "input tap 540 2350" {
+		t.Errorf("click sent %q, want the centre of the on-screen part", tap)
 	}
 }
 
@@ -643,5 +651,42 @@ func TestSwipeWaitsForTheScreenToSettle(t *testing.T) {
 	}
 	if took := time.Since(start); took < animation+actionQuiet-2*launchPoll || took >= actionSettleMax {
 		t.Errorf("swipe returned after %s, want once the frames stop for %s", took, actionQuiet)
+	}
+}
+
+// A tap returns once the view tree has stopped changing, even while frames
+// keep coming (a looping animation).
+func TestTapWaitsForTheTreeToSettle(t *testing.T) {
+	c, f, raw := newTestClient(t)
+	sh := NewShell(raw, c)
+	const change = 200 * time.Millisecond
+	home := f.dump
+	other := []byte(strings.Replace(string(home), "Basics", "Basic", 1))
+	swaps := 0
+	f.reply = func(line string) string { // called with f.mu held
+		switch {
+		case strings.HasPrefix(line, "input tap"):
+			go func() { // the tree changes twice within `change`, then stays
+				for _, d := range [][]byte{other, home} {
+					time.Sleep(change / 2)
+					f.mu.Lock()
+					f.dump = d
+					f.mu.Unlock()
+				}
+			}()
+		case line == "gpu":
+			swaps++ // frames never stop
+			return fmt.Sprintf("swaps=%d", swaps)
+		case line == "vsync":
+			return "delivered=1"
+		}
+		return ""
+	}
+	start := time.Now()
+	if _, err := sh.Shell("input tap 10 10"); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took < change+actionQuiet-2*launchPoll || took >= actionSettleMax {
+		t.Errorf("tap returned after %s, want once the tree stays the same for %s", took, actionQuiet)
 	}
 }

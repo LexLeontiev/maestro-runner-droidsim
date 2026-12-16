@@ -9,6 +9,7 @@ import (
 
 	"github.com/devicelab-dev/maestro-runner/pkg/core"
 	uia2driver "github.com/devicelab-dev/maestro-runner/pkg/driver/uiautomator2"
+	"github.com/devicelab-dev/maestro-runner/pkg/droidsim"
 	"github.com/devicelab-dev/maestro-runner/pkg/logger"
 )
 
@@ -80,6 +81,35 @@ func (c *Client) awaitSettledAfter(action string) {
 	if !settled {
 		logger.Debug("droidsim: screen did not settle within %s after %s (last error: %v)", actionSettleMax, action, lastErr)
 	}
+}
+
+// awaitTreeSettledAfter waits until the view tree has stayed the same for
+// actionQuiet after action (a tap), for at most actionSettleMax, as Maestro
+// waits for the hierarchy to settle after a tap. Without it the next step
+// acts on a screen that is still changing: a row that a list animates in
+// moves under the next tap, and a screen opened right after a tap reads data
+// before the tap's write. Frames are left out, unlike awaitSettledAfter: a
+// looping animation (a Lottie spinner) draws forever without changing the
+// tree and would hold every tap for the whole limit.
+func (c *Client) awaitTreeSettledAfter(action string) {
+	cx, cancel := context.WithTimeout(context.Background(), actionSettleMax)
+	defer cancel()
+	settled, lastErr := awaitUnchanged(cx, actionQuiet, launchPoll, func() (string, error) { return c.viewTree(cx) })
+	if !settled {
+		logger.Debug("droidsim: view tree did not settle within %s after %s (last error: %v)", actionSettleMax, action, lastErr)
+	}
+}
+
+// viewTree is the view tree as the UIAutomator XML that selectors match: it
+// leaves out droidsim's counters and other fields that change with every
+// frame.
+func (c *Client) viewTree(cx context.Context) (string, error) {
+	d, err := c.sock.DumpViews(cx)
+	if err != nil {
+		return "", err
+	}
+	x, err := droidsim.ToUIAutomatorXML(d)
+	return string(x), err
 }
 
 // frameState is everything that changes while the app is still drawing: the
