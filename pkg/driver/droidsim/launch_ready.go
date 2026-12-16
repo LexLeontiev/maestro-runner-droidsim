@@ -61,6 +61,27 @@ func (c *Client) awaitFirstFrame() {
 	}
 }
 
+// Bounds for the wait after a swipe or BACK.
+const (
+	actionQuiet     = 250 * time.Millisecond
+	actionSettleMax = 2 * time.Second
+)
+
+// awaitSettledAfter waits until the app has stopped drawing and changing
+// after action (a swipe, BACK), for at most actionSettleMax, as Maestro waits
+// for the app to settle after them. Without it the next step acts while the
+// app still animates the action: a swipe on a card stack right after another
+// one is lost, and so is a tap during the screen transition BACK started.
+// It reports nothing: the action itself has already succeeded.
+func (c *Client) awaitSettledAfter(action string) {
+	cx, cancel := context.WithTimeout(context.Background(), actionSettleMax)
+	defer cancel()
+	settled, lastErr := awaitUnchanged(cx, actionQuiet, launchPoll, func() (string, error) { return c.frameState(cx) })
+	if !settled {
+		logger.Debug("droidsim: screen did not settle within %s after %s (last error: %v)", actionSettleMax, action, lastErr)
+	}
+}
+
 // frameState is everything that changes while the app is still drawing: the
 // renderer's swap and latch counters, the delivered vsyncs and the view tree
 // (which carries each window's finished draws).

@@ -274,7 +274,13 @@ func (s *Shell) input(raw string, f []string) (string, error) {
 	default:
 		return "", errUnsupported("input " + f[1])
 	}
-	return "", s.client.cmd(line)
+	if err := s.client.cmd(line); err != nil {
+		return "", err
+	}
+	if f[1] == "swipe" {
+		s.client.awaitSettledAfter("a swipe")
+	}
+	return "", nil
 }
 
 // inputText decodes the argument of `input text ARG` as adb's input tool

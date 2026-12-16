@@ -541,3 +541,34 @@ func TestFingerPathStaysInArea(t *testing.T) {
 		t.Error("unknown direction accepted")
 	}
 }
+
+// A swipe returns once the app has stopped drawing: frames keep coming for a
+// while after the finger lifts (a card flying out), then stop.
+func TestSwipeWaitsForTheScreenToSettle(t *testing.T) {
+	c, f, raw := newTestClient(t)
+	sh := NewShell(raw, c)
+	const animation = 200 * time.Millisecond
+	var lifted time.Time
+	swaps := 0
+	f.reply = func(line string) string { // called with f.mu held
+		switch {
+		case strings.HasPrefix(line, "input swipe"):
+			lifted = time.Now()
+		case line == "gpu":
+			if time.Since(lifted) < animation {
+				swaps++
+			}
+			return fmt.Sprintf("swaps=%d", swaps)
+		case line == "vsync":
+			return "delivered=1"
+		}
+		return ""
+	}
+	start := time.Now()
+	if _, err := sh.Shell("input swipe 100 200 300 200 300"); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took < animation+actionQuiet-2*launchPoll || took >= actionSettleMax {
+		t.Errorf("swipe returned after %s, want once the frames stop for %s", took, actionQuiet)
+	}
+}
