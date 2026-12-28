@@ -2517,6 +2517,27 @@ func TestSwipeWithStartEndPercentages(t *testing.T) {
 	}
 }
 
+// Start and end without % are pixels, as in Maestro, not shares of the screen
+func TestSwipeWithStartEndPixels(t *testing.T) {
+	shell := &MockShellExecutor{}
+	client := &MockUIA2Client{}
+	driver := New(client, &core.PlatformInfo{ScreenWidth: 720, ScreenHeight: 1280}, shell)
+
+	step := &flow.SwipeStep{Start: "400, 673", End: "400, 318", Duration: 14000}
+	result := driver.swipe(step)
+
+	if !result.Success {
+		t.Errorf("expected success, got error: %v", result.Error)
+	}
+	if len(shell.commands) != 1 {
+		t.Fatalf("expected 1 shell command, got %d", len(shell.commands))
+	}
+	expected := "input swipe 400 673 400 318 14000"
+	if shell.commands[0] != expected {
+		t.Errorf("expected command %q, got %q", expected, shell.commands[0])
+	}
+}
+
 func TestSwipeWithAbsoluteCoords(t *testing.T) {
 	shell := &MockShellExecutor{}
 	client := &MockUIA2Client{}
