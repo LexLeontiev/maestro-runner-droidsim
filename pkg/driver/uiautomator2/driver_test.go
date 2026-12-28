@@ -3494,3 +3494,30 @@ func TestIDAlternationStaysGrouped(t *testing.T) {
 		t.Errorf("no strategy contains %s", want)
 	}
 }
+
+// displaySizedClient knows the display of the app, as droidsim's client does from its view dumps
+type displaySizedClient struct {
+	MockUIA2Client
+	w, h int
+}
+
+func (c *displaySizedClient) DisplaySize() (int, int, bool) { return c.w, c.h, c.w > 0 && c.h > 0 }
+
+// The client's display comes before the size taken at the start: droidsim's `wm size` reports the
+// default phone (1080x2400) on an instance of a smaller device profile
+func TestScreenSizeFromTheClientsDisplay(t *testing.T) {
+	driver := New(&displaySizedClient{w: 720, h: 1280}, &core.PlatformInfo{ScreenWidth: 1080, ScreenHeight: 2400}, &MockShellExecutor{})
+	w, h, err := driver.screenSize()
+	if err != nil || w != 720 || h != 1280 {
+		t.Errorf("screenSize() = %d, %d, %v, want 720, 1280", w, h, err)
+	}
+}
+
+// Before the first dump the client doesn't know the display yet: the size taken at the start
+func TestScreenSizeBeforeTheClientsFirstDump(t *testing.T) {
+	driver := New(&displaySizedClient{}, &core.PlatformInfo{ScreenWidth: 1080, ScreenHeight: 2400}, &MockShellExecutor{})
+	w, h, err := driver.screenSize()
+	if err != nil || w != 1080 || h != 2400 {
+		t.Errorf("screenSize() = %d, %d, %v, want 1080, 2400", w, h, err)
+	}
+}

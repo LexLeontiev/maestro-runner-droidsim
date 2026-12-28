@@ -694,6 +694,16 @@ func (c *Client) SendKeyActionsWithDelay(text string, perKeyDelayMs int) error {
 // ---------------------------------------------------------------------------
 // Device state
 
+// DisplaySize is the display of the last view dump: the size the app runs at.
+// droidsim's shell reports the default phone in `wm size` also on an instance
+// of another device profile, and the control socket answers only while the
+// app runs, so the driver can't learn the size before the app has started.
+func (c *Client) DisplaySize() (int, int, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.dispW, c.dispH, c.dispW > 0 && c.dispH > 0
+}
+
 // Screenshot returns a PNG of the display.
 func (c *Client) Screenshot() ([]byte, error) {
 	cx, cancel := ctx()

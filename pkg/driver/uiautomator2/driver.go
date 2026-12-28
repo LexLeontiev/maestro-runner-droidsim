@@ -130,6 +130,13 @@ func New(client UIA2Client, info *core.PlatformInfo, device ShellExecutor) *Driv
 // screenSize returns cached screen dimensions from PlatformInfo, turned to
 // the orientation setOrientation left the display in.
 func (d *Driver) screenSize() (int, int, error) {
+	// A client that sees the app's display (droidsim, from its view dumps) knows
+	// the size, rotation included, better than the size taken at the start
+	if ds, ok := d.client.(displaySizer); ok {
+		if w, h, ok := ds.DisplaySize(); ok {
+			return w, h, nil
+		}
+	}
 	if d.info != nil && d.info.ScreenWidth > 0 && d.info.ScreenHeight > 0 {
 		w, h := d.info.ScreenWidth, d.info.ScreenHeight
 		if d.rotated {
@@ -140,6 +147,11 @@ func (d *Driver) screenSize() (int, int, error) {
 		return w, h, nil
 	}
 	return 0, 0, fmt.Errorf("screen dimensions not available")
+}
+
+// displaySizer is a client that knows the current size of the app's display.
+type displaySizer interface {
+	DisplaySize() (width, height int, ok bool)
 }
 
 // naturalScreenSize is the display size from `wm size`, at rotation 0.

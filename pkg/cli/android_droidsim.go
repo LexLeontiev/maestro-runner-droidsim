@@ -194,16 +194,19 @@ func createDroidsimDriver(cfg *RunConfig, dev *device.AndroidDevice, info device
 	sock := droidsimSocket(dev)
 	logger.Info("droidsim: instance %s, control socket %s", sock.Instance(), sock.SocketPath)
 
+	// The display of the instance first: `wm size` of droidsim's shell reports
+	// the default phone (1080x2400) also on an instance of another device
+	// profile (phone-small: 720x1280).
 	var screenW, screenH int
-	if out, err := dev.Shell("wm size"); err == nil {
-		screenW, screenH = core.ParseWmSize(out)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if d, err := sock.Display(ctx); err == nil {
+		screenW, screenH = d.Width, d.Height
 	}
+	cancel()
 	if screenW == 0 || screenH == 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		if d, err := sock.Display(ctx); err == nil {
-			screenW, screenH = d.Width, d.Height
+		if out, err := dev.Shell("wm size"); err == nil {
+			screenW, screenH = core.ParseWmSize(out)
 		}
-		cancel()
 	}
 	if screenW == 0 || screenH == 0 {
 		return nil, nil, fmt.Errorf("droidsim: could not read the display size of %s", dev.Serial())
